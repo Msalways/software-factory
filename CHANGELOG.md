@@ -2,6 +2,14 @@
 
 Factory releases. The release number is `hattera/package.json` `release`.
 
+## 2.0.0 (2026-12-07)
+- The lead's prompt is rewritten to its role (Hattera v2 phase 1, slice P1-24): purpose, never implements, plan and slice, delegate with tiers, re-split before escalating, write reasons. `hattera/agents/lead.md` goes from 5,298 to under 3 KB and ends with a trigger index, one line per standard, saying when to read which file. No standard is required reading at session start.
+- The lead orchestrates on a strong model and workers run mid-tier; the brief carries the files and interfaces, the done check and what is out of scope. A failed run comes back to the lead to rewrite or split the brief before any move up a tier.
+- `delegate` and `route_preview` are written with their exact argument shapes in both leads and in `dynamic-execution.md`, which also gains the tier defaults and the brief rule.
+- The project lead template (`hattera/project/lead.md`) follows the same structure and trigger index. Project team setup and re-rendering moved from the lead's prompt to `project-isolation.md`; worktree cleanup and the merge queue stay in `gates-and-handoffs.md`.
+- The team brief is shorter. The boundary test checks the lead's size, the trigger index and the tool shapes.
+- Breaking for bots set up from 1.x: re-import the pack or re-render the lead's instructions. Needs a Hattera build with the `delegate` and `route_preview` tools.
+
 ## 1.5.0 (2026-12-07)
 - Routing is native to Hattera (Hattera v2 phase 1, slice P1-23). The lead calls `route_preview`, then `delegate`, and writes a reason for any choice other than the top candidate (always for premium). Hattera ranks, records the route and the model that actually ran, and returns the worker's `submit_result`.
 - Removed the routing protocol from every bot instruction and standard: capability and provider snapshots, route-identities attestation, `snapshot`, `audit`, `route`, `check`, `model-record`, allowlists and routing receipts. `dynamic-execution.md` is now a short note on native routing, failure classes and re-splitting.

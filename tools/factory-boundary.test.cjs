@@ -55,11 +55,11 @@ test('every tool a bot is told to run exists', () => {
 test('the leads route through Hattera: route_preview and delegate', () => {
   for (const f of ['hattera/agents/lead.md', 'hattera/project/lead.md']) {
     const t = read(path.join(REPO, f));
-    assert.match(t, /`route_preview`/, f);
-    assert.match(t, /`delegate`/, f);
+    assert.match(t, /`route_preview\b/, f);
+    assert.match(t, /`delegate\b/, f);
   }
   const de = read(path.join(REPO, 'shared/standards/dynamic-execution.md'));
-  assert.match(de, /`route_preview`/); assert.match(de, /`delegate`/); assert.match(de, /`submit_result`/);
+  assert.match(de, /`route_preview\b/); assert.match(de, /`delegate\b/); assert.match(de, /`submit_result`/);
 });
 
 test('project bot templates use only the placeholders the lead fills in', () => {
@@ -84,4 +84,48 @@ test('the package builds with the current release and fully rendered souls', () 
   }
   assert.ok(doc.package.skills.entries.length >= 1);
   assert.doesNotMatch(doc.package.team.brief, /\{\{\w+\}\}/);
+});
+
+// P1-24: the lead reads a short role prompt and loads standards on trigger. The trigger index is the
+// list under the "Read on trigger" line at the end of each lead prompt: one line per standard.
+const LEADS = ['hattera/agents/lead.md', 'hattera/project/lead.md'];
+const STANDARDS = fs.readdirSync(path.join(REPO, 'shared/standards')).filter(n => n.endsWith('.md')).map(n => `shared/standards/${n}`);
+function triggerIndex(text) {
+  const lines = text.split('\n'), at = lines.findIndex(l => /^Read on trigger\b/.test(l));
+  return at < 0 ? null : {before: lines.slice(0, at).join('\n'), triggers: lines.slice(at + 1).filter(l => l.startsWith('- '))};
+}
+const pathsIn = line => [...line.matchAll(/`((?:shared|docs|hattera)\/[^`\s]*)`/g)].map(m => m[1]);
+
+test('the factory lead prompt is under 3 KB', () => {
+  const bytes = fs.statSync(path.join(REPO, 'hattera/agents/lead.md')).size;
+  assert.ok(bytes < 3072, `hattera/agents/lead.md is ${bytes} bytes`);
+});
+
+for (const f of LEADS) test(`${f} ends with a trigger index naming each standard exactly once`, () => {
+  const idx = triggerIndex(read(path.join(REPO, f)));
+  assert.ok(idx, 'no "Read on trigger" line');
+  assert.ok(idx.triggers.length >= STANDARDS.length);
+  for (const line of idx.triggers) {
+    assert.ok(pathsIn(line).length > 0, `trigger line names no file: ${line}`);
+    for (const p of pathsIn(line)) assert.ok(fs.existsSync(path.join(REPO, p)), `${p} named in the trigger index does not exist`);
+  }
+  for (const s of STANDARDS) {
+    const named = idx.triggers.filter(l => pathsIn(l).includes(s));
+    assert.equal(named.length, 1, `${s} is named by ${named.length} trigger lines`);
+  }
+  // Nothing is required reading at session start: the role text before the index names no standard.
+  for (const s of STANDARDS) assert.ok(!idx.before.includes(path.basename(s)), `the role text names ${s} up front`);
+});
+
+for (const f of LEADS) test(`${f} keeps Hattera's tool argument shapes`, () => {
+  const t = read(path.join(REPO, f));
+  assert.ok(t.includes('`route_preview(role | bot_id, profile: {tier, high_risk})`'), 'route_preview shape');
+  assert.ok(t.includes('`delegate(bot_id | role, title, brief, selection?, tier?, effort?, high_risk?, reason?)`'), 'delegate shape');
+  assert.match(t, /selection is the candidate id from the preview/);
+  assert.match(t, /A tier always needs a role/);
+  assert.match(t, /`submit_result`/);
+});
+
+test('the pack is release 2.0.0', () => {
+  assert.equal(JSON.parse(read(path.join(REPO, 'hattera/package.json'))).release, '2.0.0');
 });
