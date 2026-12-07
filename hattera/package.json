@@ -1,10 +1,10 @@
 {
   "id": "software-factory",
-  "release": "1.5.0",
+  "release": "2.0.0",
   "name": "Software Factory",
   "tagline": "Gated multi-bot delivery: design, slice, delegate through Hattera's routing, verify independently, integrate.",
   "summary": "A four-bot delivery team for existing projects. The Lead plans and slices work, delegates each slice through Hattera's native routing (route_preview and delegate; nothing hardcoded), and holds when evidence or permission is insufficient. The Designer owns DESIGN.md and screenshot reviews, the Builder implements one slice per worktree, and the Verifier checks every done-contract independently. Every gate fails by default and passes only on evidence. The factory standards, templates and Node tools live in the software-factory repository.",
-  "notes": "1.5.0: routing is native to Hattera. The lead uses route_preview and delegate; the snapshot, attestation, route, check, audit and receipt protocol and every tool that read Hattera's data folder are retired (kept as specs under archive/). Needs a Hattera build with the delegate and route_preview tools.",
+  "notes": "2.0.0: the lead reads a short role prompt (under 3 KB) and loads each standard on a named trigger; nothing is required reading at session start. Workers run mid-tier on briefs that carry the files, interfaces, done check and out-of-scope list. Needs a Hattera build with the delegate and route_preview tools.",
   "category": "Engineering",
   "author": {"name": "Msalways", "url": "https://github.com/Msalways/software-factory"},
   "license": "All rights reserved",
@@ -25,7 +25,7 @@
   "team": {
     "name": "Software Factory",
     "leader": "lead",
-    "brief": "Factory root: {{FACTORY_ROOT}}. Pipeline: Intake, Understand, R&D, Design (UI only), Slice, Route, Execute, Verify, Integrate, Release, Learn. Each gate fails by default and passes only on recorded evidence. Atlas leads and never implements or designs; Muse designs; Forge builds one slice per worktree; Verity verifies independently. Standards: {{FACTORY_ROOT}}/shared/standards (start with gates-and-handoffs.md). Tools: {{FACTORY_ROOT}}/tools."
+    "brief": "Factory root: {{FACTORY_ROOT}}. Atlas plans, slices and delegates through Hattera and never implements or designs; Muse designs; Forge builds one slice per worktree; Verity verifies independently. Every gate fails by default and passes only on evidence. Standards in {{FACTORY_ROOT}}/shared/standards are read on trigger."
   },
   "agents": [
     {"key": "lead", "name": "Atlas", "title": "Software Factory Chief", "description": "Plans outcomes, slices work, delegates each slice through Hattera's routing, integrates through a merge queue and keeps worktrees clean.", "appearance": {"color": "blue"}, "skills": ["factory-design-to-delivery"]},
