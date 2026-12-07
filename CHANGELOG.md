@@ -1,6 +1,15 @@
 # Changelog
 
-Factory releases. `node tools/factory-sync.cjs plan <project>` lists the entries newer than the version a project last synced.
+Factory releases. The release number is `hattera/package.json` `release`.
+
+## 1.5.0 (2026-12-07)
+- Routing is native to Hattera (Hattera v2 phase 1, slice P1-23). The lead calls `route_preview`, then `delegate`, and writes a reason for any choice other than the top candidate (always for premium). Hattera ranks, records the route and the model that actually ran, and returns the worker's `submit_result`.
+- Removed the routing protocol from every bot instruction and standard: capability and provider snapshots, route-identities attestation, `snapshot`, `audit`, `route`, `check`, `model-record`, allowlists and routing receipts. `dynamic-execution.md` is now a short note on native routing, failure classes and re-splitting.
+- Removed from the pack every tool that read Hattera's data folder directly: the router, project sync, provider snapshots, OpenCode discovery and slice receipts, plus `route-defaults.json` and the route policy example. They and their tests are kept as specs under `archive/tools/` and `archive/templates/`, and are not run.
+- Project sync is gone: the lead creates and updates project bots from `hattera/project/<role>.md` through native setup approval.
+- The historical feature records (`provider-snapshot`, `gstack-adoptions`) and the 2026-11-10 trial review moved to `archive/`, because they point at Hattera data paths.
+- `npm test` runs every `tools/*.test.cjs`, including a new boundary test: no tool reads a Hattera data folder, no bot content names the routing protocol, and the package builds.
+- Needs a Hattera build with the `delegate` and `route_preview` tools. Import it only after that build is live.
 
 ## 1.4.0 (preparation)
 - Schema-2 snapshots separate owner authorization, provider evidence, project decisions and dispatch permission.

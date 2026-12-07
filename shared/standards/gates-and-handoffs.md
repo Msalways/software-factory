@@ -8,11 +8,11 @@ Each arrow is a gate. **A gate fails by default** and passes only on recorded ev
 | Gate | Passes when |
 |---|---|
 | Intake | The project is registered in factory memory (path, default branch, test commands, location of `DESIGN.md`) and the request has an outcome and acceptance IDs. |
-| Understand | A session capability snapshot and a fresh schema-2 project provider snapshot exist (default maximum 60 minutes, catalog stale threshold 24 hours with valid live capture required). Authorization, provider tier, task capability and exact dispatch/cost permission are checked separately. Current source fingerprints/hash/expiry must match; captures are attestations and cannot add models. Actual engine/model/effort is provider-acknowledged or explicitly unconfirmed, never inferred from defaults or ledger. Unknown required choices stay held. Run the session-start audit. |
+| Understand | A session capability note exists (tools actually mounted). The project's instructions, baseline and test commands are read. Unknown required choices stay held. |
 | R&D | No slice depends on an unresolved decision that would change it. Held decisions record evidence, a conservative defer/hold option and a deadline; absence of an answer never grants authorization or spend. |
 | Design | For UI slices, the plan design review passes (design-and-e2e.md). Other slices record "no UI surface". |
 | Slice | Each slice has a requirements profile, a done-contract and dependency edges, and fits the size cap. The integration slice is planned. |
-| Route | The exact profile and current schema-2 preflight/check permit the dispatch; its receipt records snapshot/profile bindings and any exact user premium permission. No held choice proceeds. Requested identity and provider-acknowledged actual identity are separate; unconfirmed execution remains explicit. |
+| Route | The slice is delegated with `delegate` after `route_preview` (dynamic-execution.md): the top candidate, or another choice with a written reason; premium always with a written reason. Hattera records the route and the model that actually ran. No held choice proceeds. |
 | Verify | A verifier other than the builder, preferably on a different engine, confirms every done-contract item on the tested revision. |
 | Integrate | Combined acceptance passes on the integration revision after each merge. |
 | Release | design-and-e2e.md release items are present, and the PR body contains the evidence. |

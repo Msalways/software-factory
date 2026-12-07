@@ -46,7 +46,7 @@ Relevant source/context pointers:
 Integration target and owner:
 
 ## Execution and verification
-Routing receipt (candidates, choice, reason, effort requested/applied, supply snapshot time):
+Delegated run (Hattera run id, route reason, requested and actual model as Hattera recorded them):
 Actual session/thread and isolated workspace:
 Attempt history (route -> result / failure class -> action):
 Continuation packet pointer (if handed off):

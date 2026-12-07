@@ -1,0 +1,87 @@
+// The factory keeps content only (standards, templates, skills, role guidance, process parameters).
+// Hattera owns runtime state and routing: no factory tool reads Hattera's data folder, and no bot
+// instruction asks for the old routing protocol (snapshot, attestation, route, check, receipts).
+const {test} = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
+const {build} = require('./build-hattera-package.cjs');
+
+const REPO = path.resolve(__dirname, '..');
+const read = f => fs.readFileSync(f, 'utf8');
+function files(dir, keep) {
+  const out = [];
+  for (const e of fs.readdirSync(dir, {withFileTypes: true})) {
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) { if (!['.pgit', '.git', 'node_modules', 'dist', 'state', 'archive'].includes(e.name)) out.push(...files(p, keep)); }
+    else if (keep(p)) out.push(p);
+  }
+  return out;
+}
+const hits = (list, re) => list.flatMap(f => read(f).split('\n').map((l, i) => re.test(l) ? `${path.relative(REPO, f)}:${i + 1}: ${l.trim().slice(0, 120)}` : null).filter(Boolean));
+
+// Variables and paths that would point a tool at Hattera's data folder. The names are assembled
+// from parts so that this file passes its own scan and the slice's repository-wide grep.
+const OLD_HOME = 'open' + 'mausbot', NEW_HOME = '\\.' + 'hattera', HOME_VAR = 'FACTORY_' + 'HATTERA_HOME';
+const ENV_VARS = ['OMB', 'HATTERA'].map(p => p + '_DATA_' + 'DIR');
+const DATA_DIR = new RegExp([OLD_HOME, NEW_HOME + '\\b', ...ENV_VARS, HOME_VAR, 'homedir\\s*\\('].join('|'));
+// The removed routing protocol and its tools.
+const ROUTING = /factory-route|factory-sync|provider-snapshot|opencode-discovery|slice-receipt|route-defaults|route-policy|route-identities|snapshot <project>|model-record|evidence-import|routing receipt/i;
+
+test('no tool reads a Hattera data folder', () => {
+  const tools = files(path.join(REPO, 'tools'), f => /\.(cjs|js|mjs|json)$/.test(f));
+  assert.ok(tools.length > 0);
+  assert.deepEqual(hits(tools, DATA_DIR), []);
+});
+
+test('no Hattera data path in any script or markdown file outside archive/', () => {
+  const list = files(REPO, f => /\.(cjs|md)$/.test(f));
+  assert.deepEqual(hits(list, new RegExp(`${OLD_HOME}|${HOME_VAR}|${NEW_HOME}`)), []);
+});
+
+test('the routing protocol and its tools are gone from tools/ and from everything bots read', () => {
+  for (const t of ['factory-route', 'factory-sync', 'provider-snapshot', 'opencode-discovery', 'slice-receipt']) {
+    assert.equal(fs.existsSync(path.join(REPO, 'tools', `${t}.cjs`)), false, `tools/${t}.cjs still present`);
+  }
+  const content = [path.join(REPO, 'hattera'), path.join(REPO, 'shared')].flatMap(d => files(d, f => /\.(md|json)$/.test(f)));
+  assert.deepEqual(hits(content, ROUTING), []);
+});
+
+test('every tool a bot is told to run exists', () => {
+  const content = [path.join(REPO, 'hattera'), path.join(REPO, 'shared')].flatMap(d => files(d, f => /\.(md|json)$/.test(f)));
+  const named = new Set(content.flatMap(f => [...read(f).matchAll(/tools\/([\w.-]+\.cjs)/g)].map(m => m[1])));
+  for (const n of named) assert.ok(fs.existsSync(path.join(REPO, 'tools', n)), `${n} is named in bot content but missing from tools/`);
+});
+
+test('the leads route through Hattera: route_preview and delegate', () => {
+  for (const f of ['hattera/agents/lead.md', 'hattera/project/lead.md']) {
+    const t = read(path.join(REPO, f));
+    assert.match(t, /`route_preview`/, f);
+    assert.match(t, /`delegate`/, f);
+  }
+  const de = read(path.join(REPO, 'shared/standards/dynamic-execution.md'));
+  assert.match(de, /`route_preview`/); assert.match(de, /`delegate`/); assert.match(de, /`submit_result`/);
+});
+
+test('project bot templates use only the placeholders the lead fills in', () => {
+  for (const role of ['lead', 'builder', 'verifier']) {
+    const left = [...read(path.join(REPO, 'hattera/project', `${role}.md`)).matchAll(/\{\{(\w+)\}\}/g)].map(m => m[1]);
+    assert.deepEqual([...new Set(left)].filter(k => !['PROJECT', 'PROJECT_PATH', 'FACTORY_ROOT'].includes(k)), [], role);
+  }
+});
+
+test('the package builds with the current release and fully rendered souls', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'factory-root-'));
+  const manifest = JSON.parse(read(path.join(REPO, 'hattera/package.json')));
+  const doc = build(root);
+  assert.equal(doc.format, 'openmaus.package');
+  assert.equal(doc.package.release, manifest.release);
+  assert.match(read(path.join(REPO, 'CHANGELOG.md')), new RegExp(`^## ${manifest.release.replace(/\./g, '\\.')} `, 'm'), 'CHANGELOG has an entry for the release');
+  assert.deepEqual(doc.package.agents.map(a => a.key), ['lead', 'designer', 'builder', 'verifier']);
+  for (const a of doc.package.agents) {
+    assert.doesNotMatch(a.soul, /\{\{\w+\}\}/, `${a.key} soul has an unfilled placeholder`);
+    assert.doesNotMatch(a.soul, ROUTING, `${a.key} soul still names the routing protocol`);
+    assert.ok(a.soul.includes(root.replace(/\\/g, '/')) || a.key !== 'lead', 'lead soul names the factory root');
+  }
+  assert.ok(doc.package.skills.entries.length >= 1);
+  assert.doesNotMatch(doc.package.team.brief, /\{\{\w+\}\}/);
+});
