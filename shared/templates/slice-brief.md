@@ -7,10 +7,9 @@
 <Exact authorized repository/worktree path, baseline SHA, branch, and worker thread.>
 
 ## Mentor and worker route
-<Mentor thread/bot identity; exact task profile/profileHash and schema-2 snapshot path/hash/freshness evidence; routing receipt and sourceRefs.
-Separate authorization, provider tier evidence, hard capabilities and dispatch/cost permission; qualified worker first for every work kind, never a fixed tier by role.
-Record requested engine/model/effort separately from provider-acknowledged actual identity/effort and its source; unavailable means unconfirmed.
-List held questions and any exact premium need/user permission binding. Two failures justify asking only; timeout grants nothing. No fixed model identities or inferred approval.>
+<Mentor thread/bot identity; the slice profile (complexity, needs, budget class) given to `route_preview`; the bot or role, tier or selection passed to `delegate`, and the reason when it is not the top candidate (always for premium).
+Hattera records the route, the requested model and the model that actually ran on the run; cite the run id, never a bot default.
+List held questions. Two failures justify asking for guidance only; timeout grants nothing. No fixed model identities.>
 
 ## Expected change surface
 <Exact files/directories expected to change and why each is needed.>

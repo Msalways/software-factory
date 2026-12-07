@@ -30,7 +30,7 @@ Repeat without renumbering existing findings.
 
 ## Lane coverage and local leads
 Default npm / documented focused / supplementary / CI / unknown lanes, each with source reference:
-Cite projects/software-factory/features/gstack-adoptions/audit-follow-ups.md and AF IDs. AF-01 broad role words and AF-02 three omitted default lanes are investigation leads, not deletion-ready tests or an automatic npm defect. Name tools/factory-brief.test.cjs, tools/slice-receipt.test.cjs and tools/opencode-discovery.test.cjs and distinguish documented runs from absent evidence.
+Cite archive/projects/software-factory/features/gstack-adoptions/audit-follow-ups.md and AF IDs. Since release 1.5.0 the tools behind AF-01 and AF-05 (project sync and provider snapshots) are archived under archive/tools/ and run in no lane, and AF-02 is settled: the default npm lane runs every tools/*.test.cjs. Open AF items are investigation leads, not deletion-ready tests; distinguish documented runs from absent evidence.
 
 ## Limitations and handoff
 Unread sections, unsupported syntax, exclusions and confidence:

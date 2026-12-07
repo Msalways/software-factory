@@ -5,7 +5,7 @@ One concise record per project or active feature; link detailed evidence rather 
 - Project ID, purpose, actual source location and integration branch/revision:
 - Priorities and active features:
 - Shared contracts/components and cross-feature conflicts:
-- Current execution/review capacity and supply snapshot (ready engines, limits observed, time):
+- Current execution/review capacity (from `route_preview`: ready engines, limits observed, time):
 - Design system (DESIGN.md location/version) and Designer:
 - Last reconciliation, evidence source and next action:
 
@@ -18,7 +18,7 @@ One concise record per project or active feature; link detailed evidence rather 
 - Slice dependency edges and integration plan:
 
 ## Slice ledger
-| Slice ID | Outcome / requirement IDs | Depends on | Profile (complexity / needs / budget) | Owner | Routed engine/model/effort (receipt) | Session/thread ID | Workspace / baseline | State | Attempts / fallbacks | Last checkpoint & source | Gates (artifacts / diff / tests) | Blocker / next action |
+| Slice ID | Outcome / requirement IDs | Depends on | Profile (complexity / needs / budget) | Owner | Routed engine/model/effort (Hattera run id) | Session/thread ID | Workspace / baseline | State | Attempts / fallbacks | Last checkpoint & source | Gates (artifacts / diff / tests) | Blocker / next action |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 
 ## Slice brief (repeat only for dispatched slices)

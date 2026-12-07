@@ -5,7 +5,7 @@ The factory has two parts:
 - **A Hattera package** built from it: `dist/software-factory.openmaus.json`, in Hattera's own `openmaus.package` v2 format. It adds the four bots, their standing instructions (pointing at your clone) and the `factory-design-to-delivery` skill.
 
 ## Requirements
-- Hattera on the same computer as the clone, with bots that can run shell commands (git and node) in project workspaces.
+- Hattera on the same computer as the clone, with bots that can run shell commands (git and node) in project workspaces, and with the `delegate` and `route_preview` tools (the routing spine). The factory reads nothing from Hattera's data folder.
 - Node 22.6 or later (the memory tool uses `node:sqlite`), and git.
 - Optional: the GitHub CLI (`gh`). The worktree janitor uses it to detect merged PRs. Set `FACTORY_GH` if `gh` is not on PATH.
 
@@ -36,15 +36,15 @@ The package is built per computer because the instructions name the factory root
 | Forge | Implementation Engineer | factory-design-to-delivery |
 | Verity | Verifier | factory-design-to-delivery |
 
-Imported bots start on Ask approval. The package sets **no models**: pick each bot's default in Hattera. The Lead routes each slice from live supply anyway (`shared/standards/dynamic-execution.md`). Spreading the bots across engines helps, because Hattera's handoff runs on the receiving bot's own model.
+Imported bots start on Ask approval. The package sets **no models**. The Lead delegates each slice with `route_preview` and `delegate`, so Hattera picks and records the model per run (`shared/standards/dynamic-execution.md`); bot defaults only matter in your own chats.
 
 **Bots already exist** (for example from an earlier setup). Don't import a second copy. Run the build with `--souls` and update each existing bot's standing instructions from `dist/souls/<key>.SOUL.md` (lead = Atlas, designer = Muse, builder = Forge, verifier = Verity). You can ask your Chief of Staff to apply them. Add the skill to each bot from `shared/skills/factory-design-to-delivery`.
 
 ## 4. Point the factory at a project
-Tell Atlas the project path or repository and the outcome you want. Atlas registers the project in factory memory (`tools/factory-memory.cjs`), writes the capability snapshot, and asks Muse for `DESIGN.md` on the first UI work. Each slice then runs through the gates in `shared/standards/gates-and-handoffs.md`.
+Tell Atlas the project path or repository and the outcome you want. Atlas registers the project in factory memory (`tools/factory-memory.cjs`) and asks Muse for `DESIGN.md` on the first UI work. Each slice then runs through the gates in `shared/standards/gates-and-handoffs.md`.
 
-Recommended: allow these read-mostly commands for the factory bots, so routing and gate checks don't prompt every time:
-`node <factory root>/tools/factory-route.cjs *`, `node <factory root>/tools/factory-gates.cjs *` and `node <factory root>/tools/factory-worktrees.cjs list *`.
+Recommended: allow these read-mostly commands for the factory bots, so gate checks don't prompt every time:
+`node <factory root>/tools/factory-gates.cjs *` and `node <factory root>/tools/factory-worktrees.cjs list *`.
 Keep `factory-worktrees.cjs clean ... --apply` behind approval.
 
 ## 5. Keep worktrees clean
@@ -63,10 +63,7 @@ The janitor never force-removes a worktree and only uses `git branch -d` (safe d
 ## Configuration
 | Setting | Default | Purpose |
 |---|---|---|
-| `FACTORY_HATTERA_HOME` | `~/.openmausbot` | Hattera data folder (engine catalogs, usage) read by `factory-route` |
-| `FACTORY_STATE_DIR` | `<root>/state/routing` | Routing state: supply snapshots, limit events, outcomes, receipts |
 | `FACTORY_GH` | `gh` | GitHub CLI executable used by the worktree janitor |
-| `state/routing/route-policy.json` | none | Optional. Copy `shared/templates/route-policy.example.json` and keep only engine-reported or user-given facts |
 
 ## Updating
 ```sh
@@ -76,28 +73,8 @@ node tools/build-hattera-package.cjs --souls
 ```
 Then re-apply `dist/souls/*` to the factory's own bots, as in step 3. The release number is in `hattera/package.json`, and `CHANGELOG.md` lists what changed in each release. Bump the release whenever bot instructions or skills change.
 
-## Keep project teams up to date (factory sync)
-For each project, Atlas creates a project team: a Lead, a Builder and a Verifier, with their own rooms. These bots also need factory updates. Sync gives them updates without touching anything the project has built up.
-
-| Factory-owned (replaced on update) | Project-owned (never changed) |
-|---|---|
-| The block between `<!-- factory:begin -->` and `<!-- factory:end -->` in each project bot's instructions and room bulletin | All other text in those instructions and bulletins (the project notes) |
-| Skills whose folder is in `shared/skills` (`factory-*`) | All other skills, bot MEMORY.md and conversations |
-| The `application/factory` record in factory memory | All other memory records, DESIGN.md, ledgers, evidence, branches and worktrees |
-
-```sh
-node tools/factory-sync.cjs status                 # which version each project last synced; "legacy" = never
-node tools/factory-sync.cjs plan <project>         # read-only; writes state/sync/<project>/<version>/
-node tools/factory-sync.cjs record <project> state/sync/<project>/<version>/plan.json
-node tools/factory-sync.cjs render lead --project <id> --path <dir>   # instructions for a new project bot
-```
-1. `plan` reads Hattera's data (bots, rooms, skills) and the project's memory. It writes nothing to Hattera. For each bot it renders the new instructions (`<role>.SOUL.md`) and the room bulletins, and lists the skills to install or update. It finds the bots from the `application/factory` record, then from `application/native-setup`, then by name in the project's section.
-2. Apply the plan through Hattera's native setup (approval card), via the project section's Chief or Atlas. Never edit Hattera's files by hand.
-3. `record` checks that the live bots, rooms and skills now match the plan. It then backs up factory memory and writes `application/factory` (version, hashes, bot IDs). This is the only memory record it changes.
-
-**Projects set up before sync** have no markers and no `application/factory` record, so `status` shows them as `legacy`. `plan` adopts them: the new factory block goes first, and the bot's whole old text is kept word for word below it as project notes. After the first sync, only the block changes.
-
-**Hand edits inside the block** are a conflict. `plan` exits with code 4 and puts the edited block in `plan.json`. Move project-specific rules below the block, then re-run, or run with `--accept-edits` to overwrite them. A bot that would go over Hattera's 24,000-byte limit is also a conflict.
+## Project teams
+For each project, Atlas creates a project team (a Lead, a Builder and a Verifier, with their own rooms) through native setup approval. Their instructions come from `hattera/project/<role>.md`, with the project id, project path and factory root filled in, and project-specific facts added below. After a factory update Atlas re-renders them the same way and applies the changes through native setup approval. The old `factory-sync` tool, which read Hattera's bots, rooms and skills from its data folder, is retired (1.5.0) and kept only under `archive/tools/`.
 
 ## What lives where
 | Path | What |
@@ -106,5 +83,7 @@ node tools/factory-sync.cjs render lead --project <id> --path <dir>   # instruct
 | `hattera/package.json` | Package metadata, team brief, bot list |
 | `shared/skills/*` | Skills packaged into Hattera |
 | `shared/standards/*`, `shared/templates/*` | What the bots read while working |
-| `tools/*.cjs` | Routing, gates, worktree janitor, memory, package builder |
-| `docs/`, `research/` | Rationale, trial review, public-repo R&D |
+| `hattera/project/*.md` | Instructions for project Lead, Builder and Verifier bots |
+| `tools/*.cjs` | Gates, brief check, worktree janitor, memory, package builder. None reads Hattera's data folder |
+| `archive/` | Retired tools, their tests (kept as specs, not run) and historical records |
+| `docs/`, `research/` | Rationale, public-repo R&D |

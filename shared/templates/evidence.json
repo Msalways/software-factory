@@ -14,7 +14,7 @@
     "effortRequested": "<level>",
     "effortApplied": "<level or unknown>",
     "session": "<thread/session id>",
-    "receipt": "<pointer to routing receipt>"
+    "run": "<Hattera run id of the delegated run>"
   },
   "expectedSurface": [
     "<path, dir/ or glob from the done-contract>"

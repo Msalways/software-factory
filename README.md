@@ -11,7 +11,7 @@ See [INTEGRATE.md](INTEGRATE.md). Short version: clone this repository, run `nod
 - **Forge** (Builder): one slice per worktree, against a done-contract.
 - **Verity** (Verifier): independent gate checks and journeys.
 
-Roles carry no fixed model. Each slice is routed from live supply (see dynamic-execution.md); bot defaults are only starting settings.
+Roles carry no fixed model. Hattera routes each delegated slice natively (`route_preview`, then `delegate`; see dynamic-execution.md); bot defaults only matter in direct chats.
 
 ## Folder layout
 - docs/: factory operating plan and decisions.
@@ -19,9 +19,9 @@ Roles carry no fixed model. Each slice is routed from live supply (see dynamic-e
 - shared/standards/: reusable engineering and quality standards.
 - shared/templates/: feature briefs, slice specs, DESIGN.md, evidence.json and handoffs.
 
-**Tools** (Node 22.6+, no dependencies, no model calls): `tools/factory-route.cjs` (supply, routing, limits, outcomes), `tools/factory-gates.cjs` (verify gate), `tools/factory-worktrees.cjs` (worktree janitor), `tools/factory-sync.cjs` (project team updates, see INTEGRATE.md), `tools/factory-memory.cjs` (project memory) and `tools/build-hattera-package.cjs` (Hattera package). Tests: `npm test`. See dynamic-execution.md §3a and gates-and-handoffs.md (Cleanup).
+**Tools** (Node 22.6+, no dependencies, no model calls, none reads Hattera's data folder): `tools/factory-gates.cjs` (verify gate), `tools/factory-brief.cjs` (slice brief check), `tools/factory-worktrees.cjs` (worktree janitor), `tools/factory-memory.cjs` (project memory) and `tools/build-hattera-package.cjs` (Hattera package). Tests: `npm test`. The retired routing and sync tools are kept as specs under `archive/tools/`. See gates-and-handoffs.md (Cleanup).
 
-**Start here (2026-11-10):** [pipeline and gates](shared/standards/gates-and-handoffs.md) — Intake → Understand → R&D → Design → Slice → Route → Execute → Verify → Integrate → Release → Learn, each gate default-fail. Rationale: [factory steps](docs/factory-steps-2026-11-10.md), [trial review](docs/factory-review-2026-11-10.md), [public-repo R&D](research/software-factory-rd-2026-11-10.md).
+**Start here (2026-11-10):** [pipeline and gates](shared/standards/gates-and-handoffs.md): Intake → Understand → R&D → Design → Slice → Route → Execute → Verify → Integrate → Release → Learn, each gate default-fail. Rationale: [factory steps](docs/factory-steps-2026-11-10.md), [trial review](archive/docs/factory-review-2026-11-10.md), [public-repo R&D](research/software-factory-rd-2026-11-10.md).
 - research/: source links and research findings.
 - artifacts/test-evidence/: reports tied to project and tested revision.
 - artifacts/releases/: release summaries and approved deliverables.
@@ -40,7 +40,7 @@ Factory context contains shared standards and project pointers. Project context 
 This folder contains the saved factory plan and output structure. Creating it does not relocate Hattera's application state, private bot memories, existing conversations, or bot working-directory settings. No previous files were moved.
 
 ## On-demand agent and model selection
-Roles define responsibilities, not permanent provider/model assignments. Before dispatch, Atlas checks the live authorized agent and model catalog and chooses a suitable available option for the task complexity, context, tools, reliability, latency, and cost. No skill contains a fixed model routing table. Record the selection and reason with the task; reassess after failures or changed availability. Saved model caches are discovery clues, not proof of runnable access. Use supported selection controls and report catalog gaps explicitly. A bot default change affects new threads and does not reroute an existing thread. Dynamic selection remains an operating requirement until supported runtime controls and availability have been verified.
+Roles define responsibilities, not permanent provider/model assignments. Hattera owns the model pool and the routing: Atlas calls `route_preview` for ranked candidates and `delegate` to start each run on its chosen model, writing a reason for any choice other than the top candidate. Hattera records the route and the model that actually ran. No skill contains a fixed model routing table, and the factory keeps no routing state.
 
 ## Orchestrator responsibility
 Atlas understands a project before assigning implementation, maintains a portfolio view, challenges unclear requirements, weighs alternatives, tracks dependencies, and delegates bounded outcomes. It makes routine decisions within authorization and returns meaningful tradeoffs or genuine blockers to the user. Independent verification and integrated test evidence determine completion.
@@ -51,7 +51,7 @@ The operating workflow is [project-understanding.md](shared/standards/project-un
 
 
 ## Execution engine choice
-See [dynamic-execution.md](shared/standards/dynamic-execution.md). Each slice is routed from live supply (every ready engine; nothing hardcoded) with quota/context preflight, a routing receipt, and automatic fallback. Bot defaults are starting settings.
+See [dynamic-execution.md](shared/standards/dynamic-execution.md). Each slice is delegated through Hattera's native routing (nothing hardcoded); Hattera handles quota retries per run and records the actual model. Bot defaults are starting settings for direct chats.
 
 
 ## Design and end-to-end delivery
