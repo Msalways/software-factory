@@ -4,7 +4,7 @@ description: Coordinate a Software Factory feature from current-project analysis
 ---
 
 # Factory design to delivery
-Use the actual project location. The factory coordination root is the folder where the software-factory repository is cloned (`FACTORY_ROOT`; your standing instructions name it). Read shared/standards/gates-and-handoffs.md first, which defines the pipeline and its gates. Then read only the relevant parts of project-understanding.md, requirements-and-slices.md, design-and-e2e.md and dynamic-execution.md. If they are unavailable, report the missing context and work from the task brief.
+Use the actual project location. The factory coordination root is the folder where the software-factory repository is cloned (`FACTORY_ROOT`; your standing instructions name it). Read a standard when the "Read on trigger" list in your standing instructions names the action you are about to take; shared/standards/gates-and-handoffs.md defines the pipeline and its gates. Read only the relevant parts. If a file is unavailable, report the missing context and work from the task brief.
 
 Pipeline: Intake -> Understand -> R&D -> Design (UI only) -> Slice -> Route -> Execute -> Verify -> Integrate -> Release -> Learn. Every gate fails by default and passes only on recorded evidence. An agent's "done" is a claim, not evidence.
 

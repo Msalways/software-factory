@@ -2,6 +2,14 @@
 
 Factory releases. The release number is `hattera/package.json` `release`.
 
+## 2.1.0 (2026-12-08)
+- The builder and verifier prompts load standards on trigger, like the lead since 2.0.0 (Hattera v2 status item B6). They no longer read `gates-and-handoffs.md`, `design-and-e2e.md` or `project-understanding.md` at session start. Each prompt ends with a "Read on trigger" list that names the action: before writing evidence.json, handing off, classifying a failed check, asking the mentor or leaving a worktree (builder); before running the gate checks or re-checking after a merge (verifier); before a UI slice or a journey; on first contact with a repository.
+- No gate changes. The verifier still names artifacts_exist, diff_matches_claims and tests_pass in its role text, and `gates-and-handoffs.md` stays one trigger away for every builder and verifier.
+- Always-loaded bytes (prompt plus the standards it read up front): factory builder 18,025 to 2,059; factory verifier 23,812 to 1,639; project builder 11,753 to 2,404; project verifier 17,336 to 1,750. The prompt files alone grow by 185 to 291 bytes for the trigger lists.
+- The `factory-design-to-delivery` skill no longer says to read `gates-and-handoffs.md` first; it points at the trigger list in the bot's own instructions.
+- The boundary test checks the four worker prompts: a trigger index whose files exist, no standard named before it, and `gates-and-handoffs.md` named once.
+- Compatible with 2.0.0. Re-import the pack or re-render the builder and verifier instructions (project bots too) to pick it up.
+
 ## 2.0.0 (2026-12-07)
 - The lead's prompt is rewritten to its role (Hattera v2 phase 1, slice P1-24): purpose, never implements, plan and slice, delegate with tiers, re-split before escalating, write reasons. `hattera/agents/lead.md` goes from 5,298 to under 3 KB and ends with a trigger index, one line per standard, saying when to read which file. No standard is required reading at session start.
 - The lead orchestrates on a strong model and workers run mid-tier; the brief carries the files and interfaces, the done check and what is out of scope. A failed run comes back to the lead to rewrite or split the brief before any move up a tier.
