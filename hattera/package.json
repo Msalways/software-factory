@@ -1,10 +1,10 @@
 {
   "id": "software-factory",
-  "release": "2.0.0",
+  "release": "2.1.0",
   "name": "Software Factory",
   "tagline": "Gated multi-bot delivery: design, slice, delegate through Hattera's routing, verify independently, integrate.",
   "summary": "A four-bot delivery team for existing projects. The Lead plans and slices work, delegates each slice through Hattera's native routing (route_preview and delegate; nothing hardcoded), and holds when evidence or permission is insufficient. The Designer owns DESIGN.md and screenshot reviews, the Builder implements one slice per worktree, and the Verifier checks every done-contract independently. Every gate fails by default and passes only on evidence. The factory standards, templates and Node tools live in the software-factory repository.",
-  "notes": "2.0.0: the lead reads a short role prompt (under 3 KB) and loads each standard on a named trigger; nothing is required reading at session start. Workers run mid-tier on briefs that carry the files, interfaces, done check and out-of-scope list. Needs a Hattera build with the delegate and route_preview tools.",
+  "notes": "2.1.0: the builder and verifier also load standards on trigger. 2.0.0: the lead reads a short role prompt (under 3 KB) and loads each standard on a named trigger; nothing is required reading at session start. Workers run mid-tier on briefs that carry the files, interfaces, done check and out-of-scope list. Needs a Hattera build with the delegate and route_preview tools.",
   "category": "Engineering",
   "author": {"name": "Msalways", "url": "https://github.com/Msalways/software-factory"},
   "license": "All rights reserved",

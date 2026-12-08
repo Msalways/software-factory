@@ -126,6 +126,22 @@ for (const f of LEADS) test(`${f} keeps Hattera's tool argument shapes`, () => {
   assert.match(t, /`submit_result`/);
 });
 
-test('the pack is release 2.0.0', () => {
-  assert.equal(JSON.parse(read(path.join(REPO, 'hattera/package.json'))).release, '2.0.0');
+// B6: the builder and verifier load standards on trigger too. Each prompt ends with a trigger index whose
+// files exist, names no standard before it, and keeps gates-and-handoffs.md (the gates) reachable.
+const WORKERS = ['hattera/agents/builder.md', 'hattera/agents/verifier.md', 'hattera/project/builder.md', 'hattera/project/verifier.md'];
+for (const f of WORKERS) test(`${f} reads standards on trigger and keeps the gates reachable`, () => {
+  const idx = triggerIndex(read(path.join(REPO, f)));
+  assert.ok(idx, 'no "Read on trigger" line');
+  for (const line of idx.triggers) {
+    assert.ok(pathsIn(line).length > 0, `trigger line names no file: ${line}`);
+    for (const p of pathsIn(line)) assert.ok(fs.existsSync(path.join(REPO, p)), `${p} named in the trigger index does not exist`);
+  }
+  for (const s of STANDARDS) assert.ok(!idx.before.includes(path.basename(s)), `the role text names ${s} up front`);
+  const gates = idx.triggers.filter(l => pathsIn(l).includes('shared/standards/gates-and-handoffs.md'));
+  assert.equal(gates.length, 1, 'gates-and-handoffs.md is named by exactly one trigger line');
+  if (f.endsWith('verifier.md')) for (const g of ['artifacts_exist', 'diff_matches_claims', 'tests_pass']) assert.ok(idx.before.includes(g), `verifier lost the ${g} gate`);
+});
+
+test('the pack is release 2.1.0', () => {
+  assert.equal(JSON.parse(read(path.join(REPO, 'hattera/package.json'))).release, '2.1.0');
 });
