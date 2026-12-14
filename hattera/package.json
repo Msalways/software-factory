@@ -1,10 +1,10 @@
 {
   "id": "software-factory",
-  "release": "1.4.0",
+  "release": "2.1.1",
   "name": "Software Factory",
-  "tagline": "Gated multi-bot delivery: design, slice, route by live supply, verify independently, integrate.",
-  "summary": "A four-bot delivery team for existing projects. The Lead plans and slices work, routes each slice to an engine, model and effort chosen from live supply (nothing hardcoded), and holds when evidence or permission is insufficient. The Designer owns DESIGN.md and screenshot reviews, the Builder implements one slice per worktree, and the Verifier checks every done-contract independently. Every gate fails by default and passes only on evidence. The factory standards, templates and Node tools live in the software-factory repository.",
-  "notes": "1.4.0 preparation: schema-2 provider snapshots, worker-first project routing, exact premium approval, check/audit evidence and explicit trust limitations. No live sync or release applied.",
+  "tagline": "Gated multi-bot delivery: design, slice, delegate through Hattera's routing, verify independently, integrate.",
+  "summary": "A four-bot delivery team for existing projects. The Lead plans and slices work, delegates each slice through Hattera's native routing (route_preview and delegate; nothing hardcoded), and holds when evidence or permission is insufficient. The Designer owns DESIGN.md and screenshot reviews, the Builder implements one slice per slice checkout (worktree or clone), and the Verifier checks every done-contract independently. Every gate fails by default and passes only on evidence. The factory standards, templates and Node tools live in the software-factory repository.",
+  "notes": "2.1.1: each project record states its git method (git or pgit, worktree or clone); the slice brief carries it with the exact checkout commands, and the gate checker and janitor run the project's git command, including pgit repos and clone checkouts. 2.1.0: the builder and verifier also load standards on trigger. 2.0.0: the lead reads a short role prompt (under 3 KB) and loads each standard on a named trigger; nothing is required reading at session start. Workers run mid-tier on briefs that carry the files, interfaces, done check and out-of-scope list. Needs a Hattera build with the delegate and route_preview tools.",
   "category": "Engineering",
   "author": {"name": "Msalways", "url": "https://github.com/Msalways/software-factory"},
   "license": "All rights reserved",
@@ -12,9 +12,9 @@
   "tags": ["software-factory", "delivery", "multi-agent", "routing", "verification", "design"],
   "outcomes": [
     "Features delivered as small verified slices with evidence for every gate",
-    "Each slice routed from current project evidence with explicit permission; unknowns remain held",
+    "Each slice delegated through Hattera's routing, with a written reason for any choice other than the top candidate",
     "UI work designed and reviewed against real screenshots",
-    "Slice worktrees cleaned up after merge so disk does not fill up"
+    "Slice checkouts (worktrees or clones) cleaned up after merge so disk does not fill up"
   ],
   "setupMinutes": 10,
   "requirements": {
@@ -25,12 +25,12 @@
   "team": {
     "name": "Software Factory",
     "leader": "lead",
-    "brief": "Factory root: {{FACTORY_ROOT}}. Pipeline: Intake, Understand, R&D, Design (UI only), Slice, Route, Execute, Verify, Integrate, Release, Learn. Each gate fails by default and passes only on recorded evidence. Atlas leads and never implements or designs; Muse designs; Forge builds one slice per worktree; Verity verifies independently. Standards: {{FACTORY_ROOT}}/shared/standards (start with gates-and-handoffs.md). Tools: {{FACTORY_ROOT}}/tools."
+    "brief": "Factory root: {{FACTORY_ROOT}}. Atlas plans, slices and delegates through Hattera and never implements or designs; Muse designs; Forge builds one slice per slice checkout; Verity verifies independently. Every gate fails by default and passes only on evidence. Standards in {{FACTORY_ROOT}}/shared/standards are read on trigger."
   },
   "agents": [
-    {"key": "lead", "name": "Atlas", "title": "Software Factory Chief", "description": "Plans outcomes, slices work, routes each slice from live supply, integrates through a merge queue and keeps worktrees clean.", "appearance": {"color": "blue"}, "skills": ["factory-design-to-delivery"]},
-    {"key": "designer", "name": "Muse", "title": "Product Designer", "description": "Owns each project's DESIGN.md, reviews plans before build and the real UI (screenshots) after build for every user-facing slice.", "appearance": {"color": "pink"}, "skills": ["factory-design-to-delivery"]},
-    {"key": "builder", "name": "Forge", "title": "Implementation Engineer", "description": "Builds one scoped slice per worktree against a done-contract, with evidence.json and a continuation packet near limits.", "appearance": {"color": "orange"}, "skills": ["factory-design-to-delivery"]},
-    {"key": "verifier", "name": "Verity", "title": "Quality and Release Verification Engineer", "description": "Independently checks every done-contract item, re-runs the checks and exercises real journeys before integration.", "appearance": {"color": "teal"}, "skills": ["factory-design-to-delivery"]}
+    {"key": "lead", "role": "lead", "name": "Atlas", "title": "Software Factory Chief", "description": "Plans outcomes, slices work, delegates each slice through Hattera's routing, integrates through a merge queue and keeps slice checkouts clean.", "appearance": {"color": "blue"}, "skills": ["factory-design-to-delivery"]},
+    {"key": "designer", "role": "designer", "name": "Muse", "title": "Product Designer", "description": "Owns each project's DESIGN.md, reviews plans before build and the real UI (screenshots) after build for every user-facing slice.", "appearance": {"color": "pink"}, "skills": ["factory-design-to-delivery"]},
+    {"key": "builder", "role": "builder", "workingFolder": "slices/forge", "name": "Forge", "title": "Implementation Engineer", "description": "Builds one scoped slice per slice checkout against a done-contract, with evidence.json and a continuation packet near limits.", "appearance": {"color": "orange"}, "skills": ["factory-design-to-delivery"]},
+    {"key": "verifier", "role": "verifier", "workingFolder": "slices/verity", "name": "Verity", "title": "Quality and Release Verification Engineer", "description": "Independently checks every done-contract item, re-runs the checks and exercises real journeys before integration.", "appearance": {"color": "teal"}, "skills": ["factory-design-to-delivery"]}
   ]
 }

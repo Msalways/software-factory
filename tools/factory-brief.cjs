@@ -1,6 +1,7 @@
 const fs = require('node:fs');
+const {checkSection} = require('./factory-git.cjs');
 
-const REQUIRED = ['Goal', 'Project and revision', 'Mentor and worker route', 'Expected change surface',
+const REQUIRED = ['Goal', 'Project and revision', 'Slice checkout', 'Mentor and worker route', 'Expected change surface',
   'Files and interfaces', 'Files not to touch', 'Constraints', 'Example patterns', 'Acceptance commands', 'Stuck protocol'];
 
 function checkBrief(text) {
@@ -25,6 +26,8 @@ function checkBrief(text) {
     else {
       const body = lines.join('\n').trim();
       if (!body || /^<[\s\S]*>$/.test(body)) findings.push('Unfilled brief section: ' + name);
+      // The builder creates its checkout from this section, so it must name the git method and its commands.
+      else if (name === 'Slice checkout') findings.push(...checkSection(body));
     }
   }
   return {pass: findings.length === 0, findings};

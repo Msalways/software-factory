@@ -22,6 +22,7 @@ Keep project details, requirements, R&D, architecture decisions and feature evid
 Create dedicated project leads and workers according to actual workload; feature specialists are added when parallel capacity/expertise requires them. Existing Forge/Verity remain factory resources and are not silently moved between projects. Roles do not hardcode execution models.
 Discover existing teams/rooms first. Create new project teams and scoped specialists via native combined setup controls. Each project Chief manages rooms in its own section. Cross-team access is explicit: creating a section does not automatically authorize Atlas to coordinate it. Verify reachability and use an authorized Chief to relay scoped work when required; report missing access rather than claiming a hierarchy grants it.
 Record actual team names, Chief/member IDs and room IDs after successful setup. A room creates no execution by itself.
+Project bot instructions come from `hattera/project/<role>.md` (lead, builder, verifier) with the project id, project path and factory root filled in, and project-specific facts added below. Create them through native setup approval (via that section's Chief when it is not Atlas's). After a factory update, re-render them the same way, keep their project facts, show the user the changes and apply them the same way.
 
 ## Onboarding
 1. Obtain the real project name, absolute source path and requested outcome. Inspect local project instructions and actual source within permissions. Do not create fictional project groups or relocate code.

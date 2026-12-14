@@ -21,7 +21,7 @@ Size check: fits one session's context and one quota window? If not, split:
 Commands that must pass:
 Expected change surface (files/modules):
 Required artifacts: evidence.json (shared/templates/evidence.json); screenshots + viewports if UI:
-Branch / worktree:
+Branch / slice checkout (worktree or clone, per the project's git method):
 
 ## UI evidence requirements
 Fill this section only when UI surface is yes; otherwise delete the block and write "No UI surface" under Outcome and readiness. Exactly ONE marked block per spec. Only the project Designer authors or changes it, deriving states and viewports from the actual feature and DESIGN.md. Declare only the feature states and viewports that apply; the required matrix is the FULL cross product of states x viewports. v1 has no cell exclusions, waivers or fallback matrix: a cell that cannot be captured stays incomplete until captured or the spec is re-approved. IDs are unique nonempty strings. Width/height are positive integers in CSS pixels; deviceScaleFactor is optional (finite, positive, default 1). specVersion must equal evidence.specVersion. Changing the requirements reopens design review and user approval; changing line endings alone does not. Example data below (2 states x 2 viewports = 4 required cells; replace with the real matrix):
@@ -46,7 +46,7 @@ Relevant source/context pointers:
 Integration target and owner:
 
 ## Execution and verification
-Routing receipt (candidates, choice, reason, effort requested/applied, supply snapshot time):
+Delegated run (Hattera run id, route reason, requested and actual model as Hattera recorded them):
 Actual session/thread and isolated workspace:
 Attempt history (route -> result / failure class -> action):
 Continuation packet pointer (if handed off):

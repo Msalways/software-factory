@@ -26,7 +26,7 @@ Repeat per actual test; no candidate quota.
 Retire-proposal is not permission to delete. Preserve distinct boundary checks and public/security goldens; incomplete replacement proof cannot establish retirement readiness.
 
 ## Local leads and lane evidence
-Reference projects/software-factory/features/gstack-adoptions/audit-follow-ups.md (AF-01 through AF-05), not a second authoritative backlog. Broad role words require semantic review while marker/version/size/nonmutation/policy protections remain. Inventory default npm, documented focused/supplementary, CI and unknown lanes separately. Name tools/factory-brief.test.cjs, tools/slice-receipt.test.cjs and tools/opencode-discovery.test.cjs: absent from npm does not mean never run or automatically defective. Retain dummy successful process fixtures with actual parent assertions.
+Reference archive/projects/software-factory/features/gstack-adoptions/audit-follow-ups.md (AF-01 through AF-05), not a second authoritative backlog. Since release 1.5.0 the tools behind AF-01 and AF-05 (project sync and provider snapshots) are archived under archive/tools/ and run in no lane, and AF-02 is settled: the default npm lane runs every tools/*.test.cjs. Inventory default npm, documented focused/supplementary, CI and unknown lanes separately. Retain dummy successful process fixtures with actual parent assertions.
 
 ## Handoff and limitations
 No source/tests/configuration changed; original failed evidence retained:
