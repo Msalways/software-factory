@@ -82,6 +82,8 @@ test('the package builds with the current release and fully rendered souls', () 
     assert.doesNotMatch(a.soul, ROUTING, `${a.key} soul still names the routing protocol`);
     assert.ok(a.soul.includes(root.replace(/\\/g, '/')) || a.key !== 'lead', 'lead soul names the factory root');
   }
+  assert.deepEqual(doc.package.agents.map(a => a.role), ['lead', 'designer', 'builder', 'verifier'], 'each bot suggests its role');
+  assert.deepEqual(doc.package.agents.map(a => a.workingFolder ?? null), [null, null, 'slices/forge', 'slices/verity'], 'builder and verifier suggest a slices folder');
   assert.ok(doc.package.skills.entries.length >= 1);
   assert.doesNotMatch(doc.package.team.brief, /\{\{\w+\}\}/);
 });

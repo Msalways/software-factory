@@ -34,6 +34,8 @@ function build(root) {
     key: a.key, name: a.name, title: a.title, description: a.description,
     soul: render(fs.readFileSync(path.join(REPO, 'hattera', 'agents', `${a.key}.md`), 'utf8'), root),
     appearance: a.appearance, approval: 'ask', skills: a.skills,
+    // Suggestions Hattera shows in one import confirmation (H-1): nothing is bound or created without it.
+    ...(a.role ? {role: a.role} : {}), ...(a.workingFolder ? {workingFolder: a.workingFolder} : {}),
   }));
   return {
     format: 'openmaus.package', version: 2,
