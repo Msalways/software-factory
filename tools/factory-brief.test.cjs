@@ -7,6 +7,7 @@ const {REQUIRED, checkBrief, checkBriefFile} = require('./factory-brief.cjs');
 const bodies = {
   'Goal': 'Return a safe display label when the incoming string is blank.',
   'Project and revision': 'Repository /fixture/project, baseline abc123, branch worker/labels; worker thread labels.',
+  'Slice checkout': 'Git command: git\nCheckout: worktree\nCommands:\ncd /fixture/project && git worktree add -b worker/labels /fixture/slices/labels abc123',
   'Mentor and worker route': 'Mentor thread lead-labels; implement work kind; owner-authorized worker route in receipt.json.',
   'Expected change surface': 'src/label.js and test/label.test.js only.',
   'Files and interfaces': 'src/label.js: export function label(value: string): string. Preserve nonblank values; use Unknown for blank values.',
@@ -40,6 +41,7 @@ test('the distributed template is unfilled and unreadable files fail', () => {
   assert.equal(result.pass, false);
   assert.ok(result.findings.includes('Unfilled brief section: Files and interfaces'));
   assert.ok(result.findings.includes('Unfilled brief section: Example patterns'));
+  assert.ok(result.findings.includes('Unfilled brief section: Slice checkout'));
   assert.equal(checkBriefFile(path.join(__dirname, 'missing-brief.md')).pass, false);
 });
 

@@ -6,9 +6,9 @@ Coordination workspace: the folder this repository is cloned into (the factory r
 See [INTEGRATE.md](INTEGRATE.md). Short version: clone this repository, run `node tools/build-hattera-package.cjs`, then import `dist/software-factory.openmaus.json` in Hattera. That adds the four bots, their standing instructions (pointing at your clone) and the delivery skill.
 
 ## Team
-- **Atlas** (Lead, Chief of Staff): intake, R&D, slicing, routing, integration and worktree cleanup. Never implements or designs.
+- **Atlas** (Lead, Chief of Staff): intake, R&D, slicing, routing, integration and slice checkout cleanup. Never implements or designs.
 - **Muse** (Designer): DESIGN.md, the plan design review, and the live screenshot review.
-- **Forge** (Builder): one slice per worktree, against a done-contract.
+- **Forge** (Builder): one slice per slice checkout (worktree or clone, per the project's git method), against a done-contract.
 - **Verity** (Verifier): independent gate checks and journeys.
 
 Roles carry no fixed model. Hattera routes each delegated slice natively (`route_preview`, then `delegate`; see dynamic-execution.md); bot defaults only matter in direct chats.
@@ -19,7 +19,7 @@ Roles carry no fixed model. Hattera routes each delegated slice natively (`route
 - shared/standards/: reusable engineering and quality standards.
 - shared/templates/: feature briefs, slice specs, DESIGN.md, evidence.json and handoffs.
 
-**Tools** (Node 22.6+, no dependencies, no model calls, none reads Hattera's data folder): `tools/factory-gates.cjs` (verify gate), `tools/factory-brief.cjs` (slice brief check), `tools/factory-worktrees.cjs` (worktree janitor), `tools/factory-memory.cjs` (project memory) and `tools/build-hattera-package.cjs` (Hattera package). Tests: `npm test`. The retired routing and sync tools are kept as specs under `archive/tools/`. See gates-and-handoffs.md (Cleanup).
+**Tools** (Node 22.6+, no dependencies, no model calls, none reads Hattera's data folder): `tools/factory-gates.cjs` (verify gate), `tools/factory-brief.cjs` (slice brief check), `tools/factory-worktrees.cjs` (slice checkout janitor), `tools/factory-git.cjs` (git method per project: git or pgit, worktree or clone), `tools/factory-memory.cjs` (project memory) and `tools/build-hattera-package.cjs` (Hattera package). Tests: `npm test`. The retired routing and sync tools are kept as specs under `archive/tools/`. See gates-and-handoffs.md (Cleanup).
 
 **Start here (2026-11-10):** [pipeline and gates](shared/standards/gates-and-handoffs.md): Intake → Understand → R&D → Design → Slice → Route → Execute → Verify → Integrate → Release → Learn, each gate default-fail. Rationale: [factory steps](docs/factory-steps-2026-11-10.md), [trial review](archive/docs/factory-review-2026-11-10.md), [public-repo R&D](research/software-factory-rd-2026-11-10.md).
 - research/: source links and research findings.

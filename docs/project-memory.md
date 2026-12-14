@@ -23,12 +23,15 @@ Run from any directory with absolute paths. Commands below use PowerShell and il
 $memoryTool = "$env:FACTORY_ROOT\tools\factory-memory.cjs"
 node $memoryTool projects
 node $memoryTool register my-app 'D:\actual\project'
+node $memoryTool register my-personal-app '/Users/me/personal-work/app' pgit clone
+node $memoryTool set-git my-app git worktree
 node $memoryTool put my-app feature checkout 'D:\briefs\checkout.json' 0 Atlas
 node $memoryTool get my-app feature checkout
 node $memoryTool context my-app checkout BASELINE_REVISION
 node $memoryTool events my-app 0 50
 node $memoryTool backup "$env:FACTORY_ROOT\artifacts\memory-backup.sqlite3"
 ```
+Each project states its git method, `git: {command, checkout}`: `command` is `git` or `pgit`, `checkout` is `worktree` or `clone`. Without one, register stores what the folder shows: `git` with `worktree`, or `pgit` with `clone` for a repo with a `.pgit` folder. pgit always means clone, and a method that contradicts the folder is refused. `set-git` records or corrects the method of a registered project; projects registered before 2.1.1 show the detected method (`detected: true`) until it is recorded. `projects` and `context` return it, and the Lead copies it into every slice brief (gates-and-handoffs.md, "Git method and slice checkouts").
 Use expected version 1 for the next update only if that is the version actually read. Duplicate project registration is rejected; source relocation needs deliberate registry migration, not silent re-registration.
 For slice/execution/decision/evidence/lesson retrieval within a feature, set feature_id. App-wide records should remain application records or be retrieved explicitly. The context command filters by this field, not a semantic graph. Use get for individual records. Revision comparison flags exact mismatches as stale and absent revisions as unknown; it cannot detect uncommitted changes or elapsed-time freshness automatically.
 Events are paged by global sequence: pass the last returned seq as AFTER to continue. Context output is unbounded within its selected feature; keep summaries concise and link large evidence externally. No embeddings or semantic search has been added.

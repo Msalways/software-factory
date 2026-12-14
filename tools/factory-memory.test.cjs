@@ -75,3 +75,45 @@ test('two writer processes competing for one version yield one commit',async t=>
   assert.equal(m.get('app','feature','f').version,2);
   assert.equal(m.events('app').length,2);
 });
+// The project record states its git method: {command: git|pgit, checkout: worktree|clone}.
+const {installFakePgit,sh}=require('./test-support-pgit.cjs');
+installFakePgit();
+test('project record carries the git method: defaults, .pgit detection, validation and set-git',t=>{
+  const {m,dir,file}=fixture(t);
+  assert.deepEqual(m.projects().find(p=>p.id==='app').git,{command:'git',checkout:'worktree'});
+  const personal=path.join(dir,'personal'),plain=path.join(dir,'plain');
+  sh('pgit',['init','-q','personal'],dir);
+  fs.mkdirSync(plain);sh('git',['init','-q'],plain);
+  assert.deepEqual(m.register('mine',personal).git,{command:'pgit',checkout:'clone'});
+  assert.deepEqual(m.register('cl',plain,{command:'git',checkout:'clone'}).git,{command:'git',checkout:'clone'});
+  assert.throws(()=>m.register('bad1',plain,{command:'pgit'}),/is a git repo/);
+  assert.throws(()=>m.register('bad2',personal,{command:'git'}),/is a pgit repo/);
+  assert.throws(()=>m.register('bad3',personal,{command:'pgit',checkout:'worktree'}),/pgit repos use clone checkouts/);
+  assert.throws(()=>m.register('bad4',plain,{command:'svn'}),/git command must be one of/);
+  assert.ok(!m.projects().some(p=>p.id.startsWith('bad')),'a refused registration stores nothing');
+  assert.deepEqual(m.setGit('cl',{command:'git'}).git,{command:'git',checkout:'worktree'});
+  assert.throws(()=>m.setGit('cl',{command:'pgit'}),/is a git repo/);
+  assert.deepEqual(m.context('mine').project.git,{command:'pgit',checkout:'clone'});
+  const cli=(...a)=>spawnSync(process.execPath,[path.join(__dirname,'factory-memory.cjs'),'--db',file,...a],{encoding:'utf8'});
+  const r=cli('register','cli-mine',personal);
+  assert.equal(r.status,0,r.stderr);
+  assert.deepEqual(JSON.parse(r.stdout).git,{command:'pgit',checkout:'clone'});
+  const bad=cli('register','cli-bad',personal,'pgit','worktree');
+  assert.equal(bad.status,1);
+  assert.match(bad.stderr.split('\n')[0],/"error":"pgit repos use clone checkouts/);
+  assert.equal(cli('set-git','cl','git','clone').status,0);
+  assert.deepEqual(m.projects().find(p=>p.id==='cl').git,{command:'git',checkout:'clone'});
+});
+test('a store from before the git method gains the column; old projects show the detected method',t=>{
+  const {dir,open}=fixture(t);
+  const {DatabaseSync}=require('node:sqlite');
+  const old=path.join(dir,'old.sqlite3'),db=new DatabaseSync(old);
+  sh('pgit',['init','-q','personal'],dir);
+  db.exec('CREATE TABLE projects(id TEXT PRIMARY KEY, source TEXT NOT NULL)');
+  db.prepare('INSERT INTO projects VALUES (?,?)').run('legacy',fs.realpathSync(path.join(dir,'personal')));
+  db.close();
+  const m=open(old);
+  assert.deepEqual(m.projects()[0].git,{command:'pgit',checkout:'clone',detected:true});
+  assert.deepEqual(m.setGit('legacy',{}).git,{command:'pgit',checkout:'clone'});
+  assert.deepEqual(m.projects()[0].git,{command:'pgit',checkout:'clone'});
+});

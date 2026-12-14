@@ -142,6 +142,6 @@ for (const f of WORKERS) test(`${f} reads standards on trigger and keeps the gat
   if (f.endsWith('verifier.md')) for (const g of ['artifacts_exist', 'diff_matches_claims', 'tests_pass']) assert.ok(idx.before.includes(g), `verifier lost the ${g} gate`);
 });
 
-test('the pack is release 2.1.0', () => {
-  assert.equal(JSON.parse(read(path.join(REPO, 'hattera/package.json'))).release, '2.1.0');
+test('the pack is release 2.1.1', () => {
+  assert.equal(JSON.parse(read(path.join(REPO, 'hattera/package.json'))).release, '2.1.1');
 });

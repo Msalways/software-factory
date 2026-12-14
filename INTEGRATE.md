@@ -7,7 +7,7 @@ The factory has two parts:
 ## Requirements
 - Hattera on the same computer as the clone, with bots that can run shell commands (git and node) in project workspaces, and with the `delegate` and `route_preview` tools (the routing spine). The factory reads nothing from Hattera's data folder.
 - Node 22.6 or later (the memory tool uses `node:sqlite`), and git.
-- Optional: the GitHub CLI (`gh`). The worktree janitor uses it to detect merged PRs. Set `FACTORY_GH` if `gh` is not on PATH.
+- Optional: the GitHub CLI (`gh`). The slice checkout janitor uses it to detect merged PRs. Set `FACTORY_GH` if `gh` is not on PATH.
 
 ## 1. Clone and check
 ```sh
@@ -41,29 +41,30 @@ Imported bots start on Ask approval. The package sets **no models**. The Lead de
 **Bots already exist** (for example from an earlier setup). Don't import a second copy. Run the build with `--souls` and update each existing bot's standing instructions from `dist/souls/<key>.SOUL.md` (lead = Atlas, designer = Muse, builder = Forge, verifier = Verity). You can ask your Chief of Staff to apply them. Add the skill to each bot from `shared/skills/factory-design-to-delivery`.
 
 ## 4. Point the factory at a project
-Tell Atlas the project path or repository and the outcome you want. Atlas registers the project in factory memory (`tools/factory-memory.cjs`) and asks Muse for `DESIGN.md` on the first UI work. Each slice then runs through the gates in `shared/standards/gates-and-handoffs.md`.
+Tell Atlas the project path or repository and the outcome you want. Atlas registers the project in factory memory (`tools/factory-memory.cjs`) with its git method (`git` with worktrees by default; a repo with a `.pgit` folder uses `pgit` with clones) and asks Muse for `DESIGN.md` on the first UI work. Each slice then runs through the gates in `shared/standards/gates-and-handoffs.md`.
 
 Recommended: allow these read-mostly commands for the factory bots, so gate checks don't prompt every time:
-`node <factory root>/tools/factory-gates.cjs *` and `node <factory root>/tools/factory-worktrees.cjs list *`.
+`node <factory root>/tools/factory-gates.cjs *`, `node <factory root>/tools/factory-git.cjs *` and `node <factory root>/tools/factory-worktrees.cjs list *`.
 Keep `factory-worktrees.cjs clean ... --apply` behind approval.
 
-## 5. Keep worktrees clean
-Each running slice gets its own worktree, and they add up quickly (full checkout, `node_modules`, build output). The Lead's instructions include the cleanup rules (gates-and-handoffs.md, "Cleanup"). You can also run the janitor yourself:
+## 5. Keep slice checkouts clean
+Each running slice gets its own slice checkout (a worktree, or a clone for pgit and other clone projects), and they add up quickly (full checkout, `node_modules`, build output). The Lead's instructions include the cleanup rules (gates-and-handoffs.md, "Cleanup"). You can also run the janitor yourself:
 ```sh
 node tools/factory-worktrees.cjs list  <repo> --gh            # classify: remove / stale / keep
 node tools/factory-worktrees.cjs clean <repo> --gh            # dry run
 node tools/factory-worktrees.cjs clean <repo> --gh --apply --delete-branch
+node tools/factory-worktrees.cjs list  <repo> --slices <slices folder>   # clone checkouts (pgit repos)
 ```
 - **remove:** merged, clean and pushed. Removed by `--apply`.
 - **stale:** pushed and unmerged, but idle for at least 7 days (`--stale-days`). Removed only with `--include-stale`.
 - **keep:** uncommitted or unpushed work, or locked. Never removed.
 
-The janitor never force-removes a worktree and only uses `git branch -d` (safe delete).
+The janitor never force-removes a worktree, checks a clone again right before deleting its folder, and only uses `git branch -d` (or `pgit branch -d`, the safe delete).
 
 ## Configuration
 | Setting | Default | Purpose |
 |---|---|---|
-| `FACTORY_GH` | `gh` | GitHub CLI executable used by the worktree janitor |
+| `FACTORY_GH` | `gh` | GitHub CLI executable used by the slice checkout janitor |
 
 ## Updating
 ```sh
@@ -84,6 +85,6 @@ For each project, Atlas creates a project team (a Lead, a Builder and a Verifier
 | `shared/skills/*` | Skills packaged into Hattera |
 | `shared/standards/*`, `shared/templates/*` | What the bots read while working |
 | `hattera/project/*.md` | Instructions for project Lead, Builder and Verifier bots |
-| `tools/*.cjs` | Gates, brief check, worktree janitor, memory, package builder. None reads Hattera's data folder |
+| `tools/*.cjs` | Gates, brief check, git method, slice checkout janitor, memory, package builder. None reads Hattera's data folder |
 | `archive/` | Retired tools, their tests (kept as specs, not run) and historical records |
 | `docs/`, `research/` | Rationale, public-repo R&D |

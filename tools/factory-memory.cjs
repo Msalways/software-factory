@@ -2,6 +2,7 @@
 const {DatabaseSync} = require('node:sqlite');
 const fs = require('node:fs');
 const path = require('node:path');
+const {resolveMethod} = require('./factory-git.cjs');
 const kinds = ['application','feature','slice','decision','execution','lesson','evidence'];
 class Memory {
   constructor(file) {
@@ -14,16 +15,35 @@ class Memory {
         PRIMARY KEY(project,kind,id));
       CREATE TABLE IF NOT EXISTS events(seq INTEGER PRIMARY KEY AUTOINCREMENT,project TEXT,
         kind TEXT,id TEXT,version INTEGER,body TEXT,actor TEXT,updated TEXT);`);
+    // Each project states its git method: {command: git|pgit, checkout: worktree|clone}. Older stores lack the column.
+    if (!this.db.prepare('PRAGMA table_info(projects)').all().some(c => c.name === 'git'))
+      this.db.exec('ALTER TABLE projects ADD COLUMN git TEXT');
   }
   close() { this.db.close(); }
-  register(id,source) {
+  // git: {command, checkout}; omitted values come from the folder (a .pgit folder means pgit with clone).
+  register(id,source,git) {
     if (!id.trim() || !path.isAbsolute(source) || !fs.statSync(source).isDirectory())
       throw Error('ID and existing absolute source directory required');
     source = fs.realpathSync(source);
-    this.db.prepare('INSERT INTO projects VALUES (?,?)').run(id,source);
-    return {id,source};
+    const method = resolveMethod(source, git);
+    this.db.prepare('INSERT INTO projects(id,source,git) VALUES (?,?,?)').run(id,source,JSON.stringify(method));
+    return {id,source,git:method};
   }
-  projects() { return this.db.prepare('SELECT * FROM projects ORDER BY id').all(); }
+  // Records or corrects the git method of a registered project (for example one registered before 2.1.1).
+  setGit(id,git) {
+    const row=this.db.prepare('SELECT source FROM projects WHERE id=?').get(id);
+    if (!row) throw Error('Unknown project');
+    const method = resolveMethod(row.source, git);
+    this.db.prepare('UPDATE projects SET git=? WHERE id=?').run(JSON.stringify(method),id);
+    return {id,source:row.source,git:method};
+  }
+  // A project without a stored method shows the one its folder implies, marked detected, until setGit records it.
+  project(row) {
+    if (row.git) return {...row,git:JSON.parse(row.git)};
+    let git; try { git={...resolveMethod(row.source),detected:true}; } catch(e) { git={error:e.message}; }
+    return {...row,git};
+  }
+  projects() { return this.db.prepare('SELECT * FROM projects ORDER BY id').all().map(r=>this.project(r)); }
   put(project,kind,id,body,expected,actor) {
     if (!kinds.includes(kind) || !id.trim() || !actor.trim() ||
         !Number.isSafeInteger(expected) || expected<0 || !body || Array.isArray(body) ||
@@ -56,8 +76,9 @@ class Memory {
       .all(project,after,limit).map(r=>({...r,body:JSON.parse(r.body)}));
   }
   context(project,feature,revision) {
-    const app=this.db.prepare('SELECT * FROM projects WHERE id=?').get(project);
-    if (!app) throw Error('Unknown project');
+    const row=this.db.prepare('SELECT * FROM projects WHERE id=?').get(project);
+    if (!row) throw Error('Unknown project');
+    const app=this.project(row);
     const rows=this.db.prepare('SELECT * FROM records WHERE project=? ORDER BY kind,id').all(project)
       .map(r=>({...r,body:JSON.parse(r.body)}))
       .filter(r=>!feature || r.kind==='application' || (r.kind==='feature' && r.id===feature) || r.body.feature_id===feature)
@@ -75,7 +96,7 @@ function main(args) {
   if (args[0]==='--db') { file=args[1]; args=args.slice(2); }
   const [command,...a]=args;
   if (!command || command==='help') {
-    console.log('node factory-memory.cjs [--db PATH] init|projects|register PROJECT ABS_PATH|put PROJECT KIND ID JSON_FILE EXPECTED_VERSION ACTOR|get PROJECT KIND ID|context PROJECT [FEATURE] [REVISION]|events PROJECT [AFTER] [LIMIT]|backup NEW_FILE');
+    console.log('node factory-memory.cjs [--db PATH] init|projects|register PROJECT ABS_PATH [git|pgit] [worktree|clone]|set-git PROJECT git|pgit [worktree|clone]|put PROJECT KIND ID JSON_FILE EXPECTED_VERSION ACTOR|get PROJECT KIND ID|context PROJECT [FEATURE] [REVISION]|events PROJECT [AFTER] [LIMIT]|backup NEW_FILE');
     return;
   }
   const m=new Memory(file);
@@ -84,7 +105,8 @@ function main(args) {
     switch(command) {
       case 'init': result={database:path.resolve(file),initialized:true}; break;
       case 'projects': result=m.projects(); break;
-      case 'register': result=m.register(...a); break;
+      case 'register': result=m.register(a[0],a[1],a[2]?{command:a[2],checkout:a[3]}:undefined); break;
+      case 'set-git': result=m.setGit(a[0],{command:a[1],checkout:a[2]}); break;
       case 'put': result=m.put(a[0],a[1],a[2],JSON.parse(fs.readFileSync(a[3],'utf8').replace(/^\uFEFF/,'')),Number(a[4]),a[5]); break;
       case 'get': result=m.get(...a); break;
       case 'context': result=m.context(...a); break;
