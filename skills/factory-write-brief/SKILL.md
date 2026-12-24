@@ -4,6 +4,16 @@ description: Write the delegate brief for one task so a mid-tier model can finis
 ---
 # Write a brief
 
+## Before the first delegate: the ready gate
+No work starts on a project until Hattera's own answers say what it would run on and the owner has seen that. Do this before the first `delegate` for a project in a thread, and again whenever a `route_preview` answer looks different from last time.
+1. Call `list_team_setup` and save its whole result, unchanged, to a file.
+2. For each role in the project's team, call `route_preview` with that role's `bot_id` from `team.md`, and the Hattera role it serves when Hattera asks for one. Save each result, unchanged, as `<role>.txt` in one folder. Save a refusal too, word for word.
+3. Run `node <factory root>/tools/factory.cjs ready <project id> --catalog <file> --routes <folder>`.
+   - It ends with exit 0 and READY: go on.
+   - BLOCKED: tell the owner what it lists. Delegate nothing.
+   - THE OWNER DECIDES: show the owner the whole report, with the prices, and wait. Delegate nothing. On their yes, run it again with `--accept`. On anything else, they change Hattera's settings and you start at step 1.
+Never pick a model yourself to get past this, and never start work "meanwhile".
+
 For the lead. The worker sees the brief, not this conversation. If it is not in the brief, the worker does not know it.
 
 ## The brief fields of `delegate`

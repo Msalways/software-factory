@@ -14,6 +14,12 @@
 //                                Hattera's list_team_setup, saved to a file
 //   node tools/factory.cjs adopt <project id> role=botId[,role=botId] --catalog <file>
 //                                record a bot that already exists as this project's bot for a role
+//   node tools/factory.cjs ready <project id> --catalog <file> --routes <folder> [--accept]
+//                                the gate before any work: what every role would run on and what is
+//                                missing, from Hattera's own answers. <folder> holds one file per role,
+//                                <role>.txt, with the unchanged result of route_preview for that role's bot.
+//                                Exit 0 ready, 1 blocked, 2 the owner has to decide. --accept records the
+//                                owner's yes for exactly this state
 //   node tools/factory.cjs release                   print this pack's release
 // File formats: docs/formats.md.
 const fs = require('node:fs');
@@ -573,11 +579,89 @@ function setupPlan(id, opts = {}, env = process.env) {
   return {...result, plan, creates: now.filter(o => o.action === 'create').length, moves: now.filter(o => o.action === 'update').length, later: operations.length - now.length};
 }
 
-module.exports = {ROOT, MANIFEST, PLAN_MAX, setupPlan, adopt, teamNameFor, NAME_PLACEHOLDER, DEFAULT_NAMES, projectsHome, parseRole, parsePlaybook, parseProfile, parseTeam, checkLibrary, checkProject, init, soul, skillNames};
+// ---- ready: the gate before any work ----
+/** Reads one route_preview result, as Hattera words it for a lead. Costs are per million tokens. */
+function parseRoutePreview(text) {
+  const t = String(text || '').trim();
+  if (!t) return {ok: false, error: 'the file is empty'};
+  const head = t.match(/^Role ([a-z][a-z0-9_-]*), default tier ([a-z]+)/m);
+  if (!head) return {ok: false, error: t.split('\n')[0].slice(0, 300)};
+  const candidates = [];
+  let tier = null;
+  for (const line of t.split('\n').slice(1)) {
+    const header = line.match(/^([a-z]+):\s*$/);
+    if (header) { tier = header[1]; continue; }
+    const c = line.match(/^(\d+) (\S+) (\S+) /);
+    if (c && tier) candidates.push({rank: Number(c[1]), id: c[2], tier, cost: c[3]});
+  }
+  const more = Number((t.match(/^(\d+) more candidates rank below/m) || [])[1] || 0);
+  const excluded = (t.match(/^Excluded: (.+)$/m) || [])[1] || '';
+  if (!candidates.length) return {ok: false, role: head[1], defaultTier: head[2], error: `no model in the pool can serve Hattera's ${head[1]} role now${excluded ? ` (excluded: ${excluded})` : ''}`};
+  return {ok: true, role: head[1], defaultTier: head[2], candidates, total: candidates.length + more, excluded};
+}
+
+/** The gate before any work on a project. Nothing here is assumed: the team comes from the catalog,
+ *  and what each role would run on comes from Hattera's own route_preview answers. A blocker stops
+ *  work. Anything that costs money or weakens a check is the owner's to accept, and their yes holds
+ *  only while the state stays exactly as they saw it. */
+function readiness(id, opts = {}, env = process.env) {
+  const setup = setupPlan(id, {catalog: opts.catalog}, env);
+  const project = checkProject(id, env), catalog = readCatalog(opts.catalog);
+  const roles = project.profile.team.filter(r => r !== 'lead'), blockers = [], decisions = [], lines = [];
+  if (setup.plan) blockers.push(`the team is not set up: ${setup.creates} bot(s) to create and ${setup.moves} to move into team "${setup.team}". Run setup and send its plan first`);
+
+  const pool = catalog.instances.filter(i => i.ready && i.modelsChosen !== false).map(i => ({engine: i.instanceId, models: ((i.models && i.models.options) || []).map(o => o.id)}));
+  const poolModels = pool.flatMap(e => e.models.map(m => `${e.engine}/${m}`));
+  lines.push(`Models Hattera offers for this team: ${poolModels.length ? poolModels.join(', ') : 'none'}.`);
+  if (!poolModels.length) blockers.push('Hattera offers no model: no engine is ready with a model in the pool. The owner signs in to an engine and admits models (Settings, Bots and models)');
+
+  const routes = {};
+  for (const role of roles) {
+    const text = (opts.routes || {})[role];
+    if (text === undefined) { blockers.push(`no route preview for ${role}: call route_preview for the ${role} bot and save the result as ${role}.txt`); continue; }
+    const r = routes[role] = parseRoutePreview(text);
+    if (!r.ok) { blockers.push(`${role} cannot be routed. Hattera says: ${r.error}`); continue; }
+    const top = r.candidates[0], costs = [...new Set(r.candidates.map(c => c.cost))];
+    lines.push(`${role}: Hattera role ${r.role}, ${r.total} candidate(s); first choice ${top.id} on the ${top.tier} tier at ${top.cost} per million tokens (in/out)${costs.length > 1 ? `; others at ${costs.filter(c => c !== top.cost).join(', ')}` : ''}.`);
+    if (r.total === 1) decisions.push(`${role} has one candidate, so Hattera cannot choose: every ${role} run uses ${top.id} at ${top.cost}`);
+    if (!/^\$|^free$|^sub$/.test(top.cost)) decisions.push(`the cost of ${role}'s first choice is not known to Hattera (${top.cost})`);
+  }
+  const tops = roles.filter(r => routes[r] && routes[r].ok).map(r => routes[r].candidates[0]);
+  if (tops.length > 1 && new Set(tops.map(t => t.id)).size === 1) decisions.push(`every role runs on the same model (${tops[0].id} at ${tops[0].cost}), the builder and the one that checks it included`);
+  if (poolModels.length === 1) decisions.push(`the pool holds one model (${poolModels[0]}). If that name is an engine's alias, the engine decides which model really runs; Hattera's usage records show it after a run`);
+  if (!project.profile.checks.length) decisions.push('the profile lists no check command, so nothing proves a change');
+  // What the factory cannot read from Hattera: said, never guessed.
+  const unknown = ['whether Hattera has this project registered with check commands it can run itself (without that, checks are the builder\'s own report)', 'each bot\'s approval level (at Ask, every command waits for the owner)'];
+
+  const state = {team: setup.team, bots: project.team.rows.filter(r => r.botId).map(r => [r.role, r.botId]), pool: poolModels,
+    routes: roles.map(r => routes[r] && routes[r].ok ? [r, routes[r].role, routes[r].total, routes[r].candidates.map(c => [c.id, c.tier, c.cost])] : [r, null])};
+  const fingerprint = require('node:crypto').createHash('sha256').update(JSON.stringify(state)).digest('hex').slice(0, 16);
+  const file = path.join(project.home, 'ready.json');
+  let accepted = null;
+  if (exists(file)) try { accepted = JSON.parse(read(file)); } catch { accepted = null; }
+  const stillAccepted = Boolean(accepted && accepted.fingerprint === fingerprint);
+  if (opts.accept) {
+    if (blockers.length) throw Error(`nothing to accept while work is blocked:\n${blockers.map(b => `- ${b}`).join('\n')}`);
+    fs.writeFileSync(file, JSON.stringify({fingerprint, acceptedAt: new Date(opts.now || Date.now()).toISOString(), decisions}, null, 2) + '\n');
+  }
+  const status = blockers.length ? 'blocked' : (!decisions.length || stillAccepted || opts.accept) ? 'ready' : 'owner';
+  return {status, blockers, decisions, unknown, lines, fingerprint, acceptedBefore: stillAccepted, changedSinceAccepted: Boolean(accepted && !stillAccepted)};
+}
+
+function readinessReport(id, r) {
+  const out = [`Readiness of project ${id}: ${r.status === 'ready' ? 'READY' : r.status === 'blocked' ? 'BLOCKED, no work can start' : 'THE OWNER DECIDES before work starts'}.`, '', ...r.lines];
+  if (r.blockers.length) out.push('', 'Blocked by:', ...r.blockers.map(b => `- ${b}`));
+  if (r.decisions.length) out.push('', r.status === 'ready' ? 'Accepted by the owner for this exact state:' : `For the owner to accept or change${r.changedSinceAccepted ? ' (the state changed since the last yes)' : ''}:`, ...r.decisions.map(d => `- ${d}`));
+  out.push('', 'The factory cannot read these from Hattera; ask the owner once:', ...r.unknown.map(u => `- ${u}`));
+  if (r.status === 'owner') out.push('', 'Show the owner this whole report. Start no work. On their yes, run the same command again with --accept.');
+  return out.join('\n') + '\n';
+}
+
+module.exports = {ROOT, MANIFEST, PLAN_MAX, setupPlan, adopt, readiness, readinessReport, parseRoutePreview, teamNameFor, NAME_PLACEHOLDER, DEFAULT_NAMES, projectsHome, parseRole, parsePlaybook, parseProfile, parseTeam, checkLibrary, checkProject, init, soul, skillNames};
 
 if (require.main === module) {
   const [command, ...rest] = process.argv.slice(2);
-  const BOOLEAN = ['--confidential', '--move-in'];
+  const BOOLEAN = ['--confidential', '--move-in', '--accept'];
   const flag = name => { const i = rest.indexOf(`--${name}`); return i >= 0 ? rest[i + 1] : undefined; };
   const positional = rest.filter((a, i) => !a.startsWith('--') && !((rest[i - 1] || '').startsWith('--') && !BOOLEAN.includes(rest[i - 1])));
   try {
@@ -595,6 +679,16 @@ if (require.main === module) {
       if (flag('project')) throw Error(`a project's bots are set up with one plan: node tools/factory.cjs setup ${flag('project')} --catalog <file with the list_team_setup result>. It holds every bot's instructions and puts each bot in the project's own team.`);
       process.stdout.write(soul(positional[0]));
     } else if (command === 'release') console.log(MANIFEST.release);
+    else if (command === 'ready') {
+      const file = flag('catalog'), dir = flag('routes');
+      if (!file || !dir) throw Error('ready needs --catalog <file with the list_team_setup result> and --routes <folder with one <role>.txt per role, each the unchanged route_preview result>');
+      if (!exists(file)) throw Error(`no catalog file at ${file}`);
+      if (!exists(dir)) throw Error(`no routes folder at ${dir}`);
+      const routes = Object.fromEntries(list(dir, '.txt').map(n => [n.replace(/\.txt$/, ''), read(path.join(dir, n))]));
+      const result = readiness(positional[0], {catalog: read(file), routes, accept: rest.includes('--accept')});
+      process.stdout.write(readinessReport(positional[0], result));
+      process.exitCode = result.status === 'ready' ? 0 : result.status === 'blocked' ? 1 : 2;
+    }
     else if (command === 'setup' || command === 'adopt') {
       const file = flag('catalog');
       if (!file) throw Error(`${command} needs --catalog <file>: save the JSON result of list_team_setup to a file first`);
@@ -607,11 +701,12 @@ if (require.main === module) {
         const seen = `Read from the catalog: ${made.seen.teams} team(s), ${made.seen.bots} bot(s).`;
         const recorded = Object.keys(made.recorded).length ? ` Recorded bot ids in team.md for: ${Object.keys(made.recorded).join(', ')}.` : '';
         if (made.plan) process.stdout.write(JSON.stringify(made.plan, null, 2) + '\n');
+        const model = made.plan && (made.plan.operations.find(o => o.action === 'create') || {fields: {}}).fields.modelSelection;
         console.error(made.plan
-          ? `${seen}${recorded} Plan for team "${made.team}": ${made.creates} bot(s) to create, ${made.moves} to move in${made.inPlace.length ? `, ${made.inPlace.length} already there` : ''}. Send it as it is with propose_team_setup. When it is applied, call list_team_setup again and run setup again: that records the new bots' ids${made.later ? ` and plans the other ${made.later} (Hattera takes ${PLAN_MAX} bots per plan)` : ''}.`
+          ? `${seen}${recorded}${model ? ` New bots get ${model.instanceId}/${model.model} as their default model: the default Hattera offers for the lead's engine. Which model a run really uses is routed per role; run ready to see it.` : ''} Plan for team "${made.team}": ${made.creates} bot(s) to create, ${made.moves} to move in${made.inPlace.length ? `, ${made.inPlace.length} already there` : ''}. Send it as it is with propose_team_setup. When it is applied, call list_team_setup again and run setup again: that records the new bots' ids${made.later ? ` and plans the other ${made.later} (Hattera takes ${PLAN_MAX} bots per plan)` : ''}.`
           : `${seen}${recorded} Nothing to set up: every bot of this project is in team "${made.team}".`);
       }
     }
-    else { console.error('Usage: factory.cjs home | names | check [project id] | init <project id> --repo <path> [--playbooks a,b] [--roles a,b] [--names role=Name,...] [--team "Team name"] [--branch main] | soul <role> | setup <project id> --catalog <file> [--move-in] | adopt <project id> role=botId[,role=botId] --catalog <file> | release'); process.exit(2); }
+    else { console.error('Usage: factory.cjs home | names | check [project id] | init <project id> --repo <path> [--playbooks a,b] [--roles a,b] [--names role=Name,...] [--team "Team name"] [--branch main] | soul <role> | setup <project id> --catalog <file> [--move-in] | adopt <project id> role=botId[,role=botId] --catalog <file> | ready <project id> --catalog <file> --routes <folder> [--accept] | release'); process.exit(2); }
   } catch (e) { console.error(e.message); process.exit(1); }
 }

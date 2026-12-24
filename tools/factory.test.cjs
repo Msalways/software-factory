@@ -313,7 +313,7 @@ test('the command line: setup needs a catalog file, and a project\'s instruction
   assert.equal(ok.status, 0, ok.stderr);
   assert.deepEqual(JSON.parse(ok.stdout).newTeams, ['Plot Book']);
   assert.equal(run('setup', '--catalog', file, 'plot-book').status, 0, 'the project id may come after the flag');
-  assert.match(ok.stderr, /Read from the catalog: 1 team\(s\), 1 bot\(s\)\. Plan for team "Plot Book": 2 bot\(s\) to create, 0 to move in\. Send it as it is/);
+  assert.match(ok.stderr, /Read from the catalog: 1 team\(s\), 1 bot\(s\)\. New bots get eng-a\/a-default as their default model[^\n]*run ready to see it\. Plan for team "Plot Book": 2 bot\(s\) to create, 0 to move in\. Send it as it is/);
   const strayFile = path.join(env.FACTORY_PROJECTS_HOME, 'stray.json');
   fs.writeFileSync(strayFile, JSON.stringify(catalogOf({bots: [bot('b-1', NAMES.builder, 'Factory Home')]})));
   assert.match(run('setup', 'plot-book', '--catalog', strayFile).stderr, /adopt plot-book <role>=<bot id>/);
@@ -335,7 +335,8 @@ test('an installed lead can tell it is out of date, and reads skills from the fa
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'factory-root-'));
   const lead = build({root}).package.agents[0].soul;
   assert.ok(lead.includes(`Pack release ${factory.MANIFEST.release}.`));
-  assert.match(lead, /each time from the file under/);
+  assert.match(lead, /each time from /);
+  assert.match(lead, /ready gate: `factory\.cjs ready` must say READY/);
   assert.match(lead, /never `create_bot`/);
   assert.doesNotMatch(lead, /delegate\(bot_id \| role/);
   const skill = read(path.join(REPO, 'skills/factory-onboard-project/SKILL.md'));
@@ -383,4 +384,93 @@ test('the review\'s last cases: a list without a lead, moved bots, one id for tw
   readyProject(env, 'third', 'builder,reviewer');
   const stray = catalogOf({bots: [bot('s-1', NAMES.builder, 'Factory Home')]});
   assert.throws(() => factory.setupPlan('third', {catalog: stray}, env), /Project "second" uses the same name for a bot that has no id yet/);
+});
+
+// What Hattera answers to route_preview, in its own wording (server/routing/lead-routing.ts previewText).
+const preview = (role, tier, rows, extra = '') => [`Role ${role}, default tier ${tier}. Candidates, best first: rank id cost context images tools reasoning headroom account [notes].`,
+  ...rows.flatMap(([t, ...cs]) => [`${t}:`, ...cs.map(c => `${c.rank} ${c.id} ${c.cost} 200k img tools think ok A`)]), extra,
+  'delegate with no selection takes rank 1. To take another, pass selection {"id"} and a reason.'].filter(Boolean).join('\n');
+const teamIn = (team, roles) => catalogOf({teams: ['Factory Home', team], bots: roles.map((r, i) => bot(`${r}-${i}`, NAMES[r], team)),
+  instances: [{instanceId: 'eng-a', ready: true, modelsChosen: true, models: {default: 'default', options: [{id: 'default'}]}}]});
+
+test('the ready gate: nothing starts until Hattera\'s own answers are shown and accepted', () => {
+  const env = tmpHome(), roles = ['builder', 'reviewer'];
+  readyProject(env, 'plot-book', roles.join(','));
+  const one = {rank: 1, id: 'k3f9x2ab', cost: '$8/$40'};
+  const sameForAll = {builder: preview('builder', 'standard', [['standard', one]]), reviewer: preview('verifier', 'standard', [['standard', one]])};
+
+  // The team does not exist yet: blocked, and no yes can be recorded.
+  const early = factory.readiness('plot-book', {catalog: catalogOf(), routes: sameForAll}, env);
+  assert.equal(early.status, 'blocked');
+  assert.ok(early.blockers.some(b => /team is not set up/.test(b)));
+  assert.throws(() => factory.readiness('plot-book', {catalog: catalogOf(), routes: sameForAll, accept: true}, env), /nothing to accept while work is blocked/);
+
+  // The install this release was written for: one model in the pool, the same expensive one for every role.
+  const cat = teamIn('Plot Book', roles);
+  const r = factory.readiness('plot-book', {catalog: cat, routes: sameForAll}, env);
+  assert.equal(r.status, 'owner', 'work does not start on its own');
+  assert.ok(r.decisions.some(d => /builder has one candidate, so Hattera cannot choose: every builder run uses k3f9x2ab at \$8\/\$40/.test(d)));
+  assert.ok(r.decisions.some(d => /every role runs on the same model/.test(d)));
+  assert.ok(r.decisions.some(d => /pool holds one model \(eng-a\/default\)/.test(d)));
+  const report = factory.readinessReport('plot-book', r);
+  assert.match(report, /THE OWNER DECIDES before work starts/);
+  assert.match(report, /first choice k3f9x2ab on the standard tier at \$8\/\$40 per million tokens/);
+  assert.match(report, /Start no work\./);
+  assert.match(report, /approval level/);
+
+  // The owner's yes holds for exactly this state, and for no other.
+  assert.equal(factory.readiness('plot-book', {catalog: cat, routes: sameForAll, accept: true}, env).status, 'ready');
+  assert.equal(factory.readiness('plot-book', {catalog: cat, routes: sameForAll}, env).status, 'ready');
+  const dearer = {...sameForAll, builder: preview('builder', 'standard', [['standard', {rank: 1, id: 'zz91kq0p', cost: '$15/$75'}]])};
+  const changed = factory.readiness('plot-book', {catalog: cat, routes: dearer}, env);
+  assert.equal(changed.status, 'owner');
+  assert.ok(changed.changedSinceAccepted);
+  assert.match(factory.readinessReport('plot-book', changed), /the state changed since the last yes/);
+
+  // A pool with a real choice per role needs no decision.
+  const cheap = {rank: 1, id: 'aa11bb22', cost: '$2/$10'}, other = {rank: 2, id: 'cc33dd44', cost: '$0.1/$0.5'};
+  const routed = {builder: preview('builder', 'standard', [['standard', cheap], ['economy', other]]), reviewer: preview('verifier', 'standard', [['standard', {rank: 1, id: 'ee55ff66', cost: '$4/$20'}, {rank: 2, id: 'aa11bb22', cost: '$2/$10'}]])};
+  const many = {...cat, instances: [{instanceId: 'eng-a', ready: true, modelsChosen: true, models: {default: 'm1', options: [{id: 'm1'}, {id: 'm2'}, {id: 'm3'}]}}]};
+  const good = factory.readiness('plot-book', {catalog: many, routes: routed}, env);
+  assert.deepEqual(good.decisions, []);
+  assert.equal(good.status, 'ready');
+
+  // Hattera's refusals stop work and are quoted, never worked around.
+  const unbound = {...routed, reviewer: "Couldn't preview that route: This teammate serves no routing role: give role, the one this slice serves (builder, verifier)."};
+  const b1 = factory.readiness('plot-book', {catalog: many, routes: unbound}, env);
+  assert.equal(b1.status, 'blocked');
+  assert.ok(b1.blockers.some(b => /reviewer cannot be routed\. Hattera says: Couldn't preview that route: This teammate serves no routing role/.test(b)));
+  const none = {...routed, builder: 'Role builder, default tier standard. No pool entry can serve it now.\nExcluded: 2 needs-auth.'};
+  assert.ok(factory.readiness('plot-book', {catalog: many, routes: none}, env).blockers.some(b => /no model in the pool can serve Hattera's builder role now \(excluded: 2 needs-auth\.\)/.test(b)));
+  assert.ok(factory.readiness('plot-book', {catalog: many, routes: {builder: routed.builder}}, env).blockers.some(b => /no route preview for reviewer/.test(b)));
+  const noModels = {...cat, instances: [{instanceId: 'eng-a', ready: true, modelsChosen: false, models: {default: '', options: []}}]};
+  assert.ok(factory.readiness('plot-book', {catalog: noModels, routes: routed}, env).blockers.some(b => /Hattera offers no model/.test(b)));
+  assert.ok(factory.readiness('plot-book', {catalog: many, routes: {...routed, builder: preview('builder', 'standard', [['standard', {rank: 1, id: 'q1', cost: 'cost?'}, cheap]])}}, env).decisions.some(d => /cost of builder's first choice is not known/.test(d)));
+});
+
+test('the ready gate on the command line: exit codes say whether work may start', () => {
+  const {spawnSync} = require('node:child_process');
+  const env = tmpHome(), roles = ['builder', 'reviewer'];
+  readyProject(env, 'plot-book', roles.join(','));
+  const home = env.FACTORY_PROJECTS_HOME, file = path.join(home, 'catalog.json'), dir = path.join(home, 'routes');
+  fs.mkdirSync(dir);
+  fs.writeFileSync(file, JSON.stringify(teamIn('Plot Book', roles)));
+  const one = {rank: 1, id: 'k3f9x2ab', cost: '$8/$40'};
+  fs.writeFileSync(path.join(dir, 'builder.txt'), preview('builder', 'standard', [['standard', one]]));
+  const run = (...args) => spawnSync(process.execPath, [path.join(REPO, 'tools/factory.cjs'), 'ready', 'plot-book', '--catalog', file, '--routes', dir, ...args], {env: {...process.env, ...env}, encoding: 'utf8'});
+  const blocked = run();
+  assert.equal(blocked.status, 1);
+  assert.match(blocked.stdout, /BLOCKED, no work can start[\s\S]*no route preview for reviewer/);
+  fs.writeFileSync(path.join(dir, 'reviewer.txt'), preview('verifier', 'standard', [['standard', one]]));
+  const ask = run();
+  assert.equal(ask.status, 2);
+  assert.match(ask.stdout, /THE OWNER DECIDES[\s\S]*\$8\/\$40[\s\S]*run the same command again with --accept/);
+  assert.equal(run('--accept').status, 0);
+  const ok = run();
+  assert.equal(ok.status, 0);
+  assert.match(ok.stdout, /READY\.[\s\S]*Accepted by the owner for this exact state/);
+  const skill = read(path.join(REPO, 'skills/factory-write-brief/SKILL.md'));
+  assert.match(skill, /Before the first delegate: the ready gate/);
+  assert.match(skill, /Delegate nothing\./);
+  assert.doesNotMatch(read(path.join(REPO, 'skills/factory-onboard-project/SKILL.md')), /cheapest/);
 });
