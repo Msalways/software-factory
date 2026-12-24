@@ -1,0 +1,31 @@
+{
+  "id": "software-factory",
+  "release": "3.0.0",
+  "name": "Software Factory",
+  "tagline": "A dev team you configure: a lead that learns your pipeline, the roles your project needs, and playbooks per kind of work.",
+  "summary": "One lead bot that sets up a dev team for each project. It scans the repository, asks how you work, and proposes the roles the project needs. You choose every bot's name. Work follows a playbook per kind (feature, small change, bug fix and more), each step with a role, a checkpoint and a named output. Hattera routes the models, runs the checks and keeps the records; this pack ships the roles, playbooks, skills and one helper tool.",
+  "notes": "3.0.0: reworked as a configurable team. One lead in the package; the other bots are created per project with names you choose. Playbooks per work type replace the fixed gates.",
+  "category": "Engineering",
+  "author": {"name": "Msalways", "url": "https://github.com/Msalways/software-factory"},
+  "license": "All rights reserved",
+  "repository": "github:Msalways/software-factory",
+  "tags": ["software-factory", "delivery", "multi-agent", "playbooks", "roles"],
+  "outcomes": [
+    "A project team set up from an interview, with names you choose",
+    "Each request classified into a playbook and run step by step with checks",
+    "One worker per task by default, with a clean-context review",
+    "Results that list what changed, the check state and every assumption made"
+  ],
+  "setupMinutes": 10,
+  "requirements": {"apps": [], "capabilities": ["shell", "git", "node"], "platforms": ["windows", "macos", "linux"]},
+  "defaults": {"teamName": "Software Factory", "leadName": "Factory Lead"},
+  "lead": {
+    "key": "lead",
+    "role": "lead",
+    "title": "Software Factory Lead",
+    "description": "Sets up a team per project from an interview, classifies each request into a playbook, delegates each step and reports results.",
+    "appearance": {"color": "blue"},
+    "skills": ["factory-onboard-project", "factory-classify-work", "factory-shape-feature", "factory-split-tasks", "factory-write-brief", "factory-deliver"]
+  },
+  "teamBrief": "Factory root: {{FACTORY_ROOT}}. Projects home: {{PROJECTS_HOME}}. The lead plans and delegates and never writes project code. Each project has its own profile, team map, playbooks and roles in the projects home. Bots are named by the owner."
+}

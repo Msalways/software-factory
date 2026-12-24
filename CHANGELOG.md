@@ -1,6 +1,15 @@
 # Changelog
 
-Factory releases. The release number is `hattera/package.json` `release`.
+Factory releases. The release number is `pack/manifest.json` `release`.
+
+## 3.0.0 (2026-12-24)
+- Reworked as a configurable team (factory v2 plan, milestone M1). The package holds one bot, the lead. Every other bot is created per project by the lead after an interview.
+- **Names are the owner's.** No file fixes a bot name. Choose the lead's name with `--lead-name` when building the package (or rename it in Hattera); the lead asks what to call each new bot, and a project is not valid until every bot in its `team.md` has a name.
+- Playbooks per kind of work replace the fixed gates: feature, small change, bug fix, upgrade and hotfix in `shared/playbooks/`. Each step names its role, gate, output and next step, including the way back.
+- Eight starter roles in `shared/roles/` and eleven core skills in `skills/`.
+- Per-project files (profile, team map, playbooks, roles) live in a private projects home outside this repository.
+- One tool, `tools/factory.cjs` (`check`, `init`, `soul`, `home`), validates every format in `docs/formats.md`.
+- The 2.x pack, standards, templates and tools moved to `archive/v2/`. Not compatible with 2.x: import the new package as a new team.
 
 ## 2.1.1 (2026-12-14)
 - Git method per project (readiness blocker 3, item M3). Each project record states `git: {command, checkout}`: `command` is `git` or `pgit`, `checkout` is `worktree` or `clone`. The default is git with a worktree; pgit always means clone, because git worktrees are not used in pgit repos. `factory-memory.cjs register PROJECT PATH [git|pgit] [worktree|clone]` validates and stores it (a `.pgit` folder is detected when no method is given, and a contradicting one is refused); `set-git` records or corrects it, for example for projects registered before 2.1.1. Older stores gain the column on open, and their projects show the detected method until it is recorded.

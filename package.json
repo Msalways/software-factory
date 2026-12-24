@@ -1,13 +1,13 @@
 {
   "name": "software-factory",
   "private": true,
-  "description": "Gated multi-bot software delivery for Hattera: standards, templates, skills and Node tools.",
+  "description": "A configurable dev team for Hattera: roles, playbooks, skills and one helper tool.",
   "engines": {
     "node": ">=22.6"
   },
   "scripts": {
     "test": "node --test \"tools/*.test.cjs\"",
-    "package": "node tools/build-hattera-package.cjs",
-    "worktrees": "node tools/factory-worktrees.cjs list"
+    "check": "node tools/factory.cjs check",
+    "package": "node tools/build-hattera-package.cjs"
   }
 }

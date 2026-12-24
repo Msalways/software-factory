@@ -1,42 +1,52 @@
 #!/usr/bin/env node
-// Builds the Hattera package (openmaus.package v2) for this factory: four bots (Lead/Chief, Designer,
-// Builder, Verifier), their standing instructions, and the factory skills. The bots' instructions point
-// at this checkout, so build the package on the machine that will use it.
+// Builds the Hattera package (openmaus.package v2) for this factory: one lead bot, its standing
+// instructions and the core skills. Every other bot is created per project by the lead, with a name
+// the owner chooses, so the package fixes no names. The instructions point at this checkout, so build
+// the package on the computer that will use it.
 // Usage:
-//   node tools/build-hattera-package.cjs [--root <factory root>] [--out <file>] [--hattera <Hattera source dir>]
-//   --root     factory root written into the instructions (default: this repository's folder)
-//   --out      output file (default: dist/software-factory.openmaus.json)
-//   --hattera  validate with Hattera's own parser (shared/package-format.ts; needs Node 22.6+ type stripping)
-//   --souls    also write rendered SOUL.md files to dist/souls/ (to update bots that already exist)
+//   node tools/build-hattera-package.cjs [--lead-name <name>] [--team-name <name>] [--root <factory root>]
+//                                        [--projects-home <dir>] [--out <file>] [--hattera <Hattera source dir>]
+//   --lead-name      what the lead bot is called (you can rename it in Hattera at any time)
+//   --team-name      the team the lead is put in
+//   --projects-home  where each project's private files live (default: factory-projects next to the root)
+//   --hattera        validate with Hattera's own parser (shared/package-format.ts; needs Node 22.6+)
 const fs = require('node:fs');
 const path = require('node:path');
 
 const REPO = path.resolve(__dirname, '..');
-const manifest = JSON.parse(fs.readFileSync(path.join(REPO, 'hattera', 'package.json'), 'utf8'));
+const manifest = JSON.parse(fs.readFileSync(path.join(REPO, 'pack', 'manifest.json'), 'utf8'));
+const slash = p => p.replace(/\\/g, '/');
 
-function render(text, root) { return text.replace(/\{\{FACTORY_ROOT\}\}/g, root.replace(/\\/g, '/')); }
+function render(text, vars) { return text.replace(/\{\{(\w+)\}\}/g, (all, key) => key in vars ? vars[key] : all); }
+
+function cleanName(value, what) {
+  const name = String(value ?? '').replace(/\s+/g, ' ').trim();
+  if (!name) throw Error(`${what} is empty`);
+  if (name.length > 60) throw Error(`${what} is longer than 60 characters`);
+  return name;
+}
 
 function skillEntries() {
-  const dir = path.join(REPO, 'shared', 'skills');
-  return fs.readdirSync(dir).filter(n => fs.existsSync(path.join(dir, n, 'SKILL.md'))).map(name => {
-    const instructions = fs.readFileSync(path.join(dir, name, 'SKILL.md'), 'utf8').replace(/^﻿/, '').replace(/\r\n/g, '\n');
+  const dir = path.join(REPO, 'skills');
+  return fs.readdirSync(dir).filter(n => fs.existsSync(path.join(dir, n, 'SKILL.md'))).sort().map(name => {
+    const instructions = fs.readFileSync(path.join(dir, name, 'SKILL.md'), 'utf8').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
     const fm = instructions.match(/^---\n([\s\S]*?)\n---/);
     if (!fm) throw Error(`${name}/SKILL.md has no frontmatter`);
     const desc = (fm[1].match(/^description:\s*(.+)$/m) || [])[1];
     if (!desc) throw Error(`${name}/SKILL.md has no description`);
-    return {name, description: desc.trim(), source: `${manifest.repository}/shared/skills/${name}`, instructions};
+    return {name, description: desc.trim(), source: `${manifest.repository}/skills/${name}`, instructions};
   });
 }
 
-function build(root) {
+function build(options = {}) {
+  const root = path.resolve(options.root || REPO);
+  const vars = {FACTORY_ROOT: slash(root), PROJECTS_HOME: slash(path.resolve(options.projectsHome || path.join(root, '..', 'factory-projects')))};
+  const leadName = cleanName(options.leadName ?? manifest.defaults.leadName, 'the lead name');
+  const teamName = cleanName(options.teamName ?? manifest.defaults.teamName, 'the team name');
   const skills = skillEntries();
-  const agents = manifest.agents.map(a => ({
-    key: a.key, name: a.name, title: a.title, description: a.description,
-    soul: render(fs.readFileSync(path.join(REPO, 'hattera', 'agents', `${a.key}.md`), 'utf8'), root),
-    appearance: a.appearance, approval: 'ask', skills: a.skills,
-    // Suggestions Hattera shows in one import confirmation (H-1): nothing is bound or created without it.
-    ...(a.role ? {role: a.role} : {}), ...(a.workingFolder ? {workingFolder: a.workingFolder} : {}),
-  }));
+  const have = new Set(skills.map(s => s.name));
+  for (const s of manifest.lead.skills) if (!have.has(s)) throw Error(`the lead's skill "${s}" is missing from skills/`);
+  const lead = manifest.lead;
   return {
     format: 'openmaus.package', version: 2,
     package: {
@@ -44,8 +54,12 @@ function build(root) {
       summary: manifest.summary, notes: manifest.notes, category: manifest.category,
       author: manifest.author, license: manifest.license, tags: manifest.tags, outcomes: manifest.outcomes,
       setupMinutes: manifest.setupMinutes, requirements: manifest.requirements,
-      team: {name: manifest.team.name, brief: render(manifest.team.brief, root), leader: manifest.team.leader},
-      agents,
+      team: {name: teamName, brief: render(manifest.teamBrief, vars), leader: lead.key},
+      agents: [{
+        key: lead.key, name: leadName, title: lead.title, description: lead.description,
+        soul: render(fs.readFileSync(path.join(REPO, 'pack', 'lead.md'), 'utf8').replace(/\r\n/g, '\n'), vars),
+        appearance: lead.appearance, approval: 'ask', role: lead.role, skills: lead.skills,
+      }],
       skills: {version: 1, entries: skills},
     },
   };
@@ -62,20 +76,18 @@ module.exports = {build, render};
 
 if (require.main === module) (async () => {
   const args = process.argv.slice(2), val = f => { const i = args.indexOf(f); return i >= 0 ? args[i + 1] : undefined; };
-  const root = path.resolve(val('--root') || REPO);
-  const out = path.resolve(val('--out') || path.join(REPO, 'dist', 'software-factory.openmaus.json'));
-  const doc = build(root);
-  fs.mkdirSync(path.dirname(out), {recursive: true});
-  fs.writeFileSync(out, JSON.stringify(doc, null, 2) + '\n');
-  console.log(`wrote ${out}\n  factory root: ${root}\n  agents: ${doc.package.agents.map(a => a.name).join(', ')}\n  skills: ${doc.package.skills.entries.map(s => s.name).join(', ')}`);
-  if (args.includes('--souls')) {
-    const dir = path.join(path.dirname(out), 'souls'); fs.mkdirSync(dir, {recursive: true});
-    for (const a of doc.package.agents) fs.writeFileSync(path.join(dir, `${a.key}.SOUL.md`), a.soul);
-    console.log(`  souls: ${dir}`);
-  }
-  const hattera = val('--hattera');
-  if (hattera) {
-    try { const v = await validate(doc, path.resolve(hattera)); console.log(`  Hattera parser: OK (${v.agents} agents, ${v.skills} skills, ${v.secrets.length} secret findings, ${v.warnings.length} scan warnings)`); for (const w of v.warnings) console.log(`    warning ${w.part}: ${w.warning}`); }
-    catch (e) { console.error(`  Hattera parser: FAILED\n${e.message}`); process.exit(1); }
-  }
+  try {
+    const out = path.resolve(val('--out') || path.join(REPO, 'dist', 'software-factory.openmaus.json'));
+    const doc = build({root: val('--root'), projectsHome: val('--projects-home'), leadName: val('--lead-name'), teamName: val('--team-name')});
+    fs.mkdirSync(path.dirname(out), {recursive: true});
+    fs.writeFileSync(out, JSON.stringify(doc, null, 2) + '\n');
+    const lead = doc.package.agents[0];
+    console.log(`wrote ${out}\n  team: ${doc.package.team.name}\n  lead: ${lead.name}${val('--lead-name') ? '' : ' (default; pass --lead-name to choose, or rename it in Hattera)'}\n  skills: ${doc.package.skills.entries.map(s => s.name).join(', ')}`);
+    const hattera = val('--hattera');
+    if (hattera) {
+      const v = await validate(doc, path.resolve(hattera));
+      console.log(`  Hattera parser: OK (${v.agents} bot, ${v.skills} skills, ${v.secrets.length} secret findings, ${v.warnings.length} scan warnings)`);
+      for (const w of v.warnings) console.log(`    warning ${w.part}: ${w.warning}`);
+    }
+  } catch (e) { console.error(e.message); process.exit(1); }
 })();
