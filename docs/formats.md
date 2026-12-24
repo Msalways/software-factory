@@ -162,17 +162,18 @@ lead, builder, reviewer
 # Team: <project id>
 Hattera team: <team name>
 
-| Role | Bot | Works with |
-|---|---|---|
-| lead | <the owner's name, or the default> | |
-| builder | <the owner's name, or the default> | reviewer |
-| reviewer | <the owner's name, or the default> | |
+| Role | Bot | Works with | Bot id |
+|---|---|---|---|
+| lead | <the owner's name, or the default> | | |
+| builder | <the owner's name, or the default> | reviewer | <id in Hattera, written by the tool> |
+| reviewer | <the owner's name, or the default> | | <id in Hattera, written by the tool> |
 
 Pairs:
 - reviewer checks builder
 ```
 
-- `Hattera team` is required: every project has its own team in Hattera, and all of the project's bots except the lead are in it. The lead stays in its own team and leads the project's team from there. The name is at most 60 characters, is not `General`, and no two projects share one. `factory.cjs init` writes it (`--team "Name"`, or the project id as a title). `factory.cjs setup <project id> --catalog <file>` builds the one `propose_team_setup` plan from it and from Hattera's `list_team_setup` result (the catalog): it refuses the team the lead is really in, declares the team new only when Hattera does not have it, creates the bots that are missing with the team as their `section`, moves in a bot of the project that sits in the lead's team, and leaves a bot alone that is already in place. The lead sends the plan unchanged.
+- `Hattera team` is required: every project has its own team in Hattera, and all of the project's bots except the lead are in it. The lead stays in its own team and leads the project's team from there. The name is at most 60 characters, is not `General`, and no two projects share one. `factory.cjs init` writes it (`--team "Name"`, or the project id as a title). `factory.cjs setup <project id> --catalog <file>` builds the one `propose_team_setup` plan from it and from Hattera's `list_team_setup` result (the catalog). It refuses a team that holds a lead bot, declares the team new only when Hattera does not have it, creates the bots that are missing with the team as their `section`, and leaves a bot alone that is already in place. The lead sends the plan unchanged.
+- `Bot id` is how a project's bot is known. Names are the owner's to change, so a name never claims a bot outside the project's own team. `setup` records the id of a bot it finds in the project's team under its `team.md` name. A bot that sits anywhere else becomes the project's only when the owner confirms its id and `factory.cjs adopt <project id> <role>=<bot id> --catalog <file>` records it; `setup` then moves it in. A bot id belongs to one role of one project. The lead's row has no id.
 - One row per role in the profile's team. `Bot` is the owner's name for that bot, or the factory's default when the owner gave none (`factory.cjs init --names role=Name,...` fills both in). No two bots share a name.
 - `Pairs` is optional. Each line is `<role> checks <role>` or `<role> + <role>`.
 

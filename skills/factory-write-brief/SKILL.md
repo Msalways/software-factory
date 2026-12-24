@@ -16,7 +16,7 @@ For the lead. The worker sees the brief, not this conversation. If it is not in 
 
 ## The rest of the call
 - `title`: one line, at most 80 characters.
-- `role`, or `bot_id` from `list_bots` when a certain teammate must do it. Add `project`.
+- `bot_id`: the id of this project's own bot for the role, from the `Bot id` column of the project's `team.md`. Never a role alone: a role can pick another project's bot. Add `role` as well when Hattera asks for it (the bot serves no role, or several). Add `project`.
 - `complexity`: low, medium or high.
 - `risk`: high for money, auth, data loss, migrations or concurrency. Low and high need a `risk_reason`.
 - `workspace`: `project`, plus `purpose`: `slice` for a writer (add `slice_key`, and `branch` from the playbook's pattern), or `review` with `sha` for a reader.

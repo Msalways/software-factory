@@ -8,9 +8,12 @@
 //   node tools/factory.cjs names                     print the default name for each role
 //                                [--team "Team name"]            the project's own Hattera team; default: the id as a title
 //   node tools/factory.cjs soul <role>               print a role's standing instructions, without a project
-//   node tools/factory.cjs setup <project id> --catalog <file> [--lead <bot id or name>]
-//                                print the one propose_team_setup plan for the project's own team. The
-//                                catalog is the JSON result of Hattera's list_team_setup, saved to a file
+//   node tools/factory.cjs setup <project id> --catalog <file>
+//                                print the one propose_team_setup plan for the project's own team, and record
+//                                in team.md the ids of the project's bots. The catalog is the JSON result of
+//                                Hattera's list_team_setup, saved to a file
+//   node tools/factory.cjs adopt <project id> role=botId[,role=botId] --catalog <file>
+//                                record a bot that already exists as this project's bot for a role
 //   node tools/factory.cjs release                   print this pack's release
 // File formats: docs/formats.md.
 const fs = require('node:fs');
@@ -243,7 +246,7 @@ function parseTeam(text, file = 'team.md') {
     if (!cells) continue;
     const c = cells[1].split('|').map(x => x.trim());
     if (c[0] === 'Role' || /^-+$/.test(c[0])) continue;
-    rows.push({role: c[0], bot: c[1] || '', worksWith: c[2] || ''});
+    rows.push({role: c[0], bot: c[1] || '', worksWith: c[2] || '', botId: c[3] || ''});
   }
   if (!rows.length) err('the role table is missing');
   const pairs = [...text.matchAll(/^- ([a-z][a-z0-9_-]*) (checks|\+) ([a-z][a-z0-9_-]*)\s*$/gm)].map(m => ({a: m[1], kind: m[2], b: m[3]}));
@@ -342,10 +345,14 @@ function checkProject(id, env = process.env) {
     if (!row) errors.push(`team.md has no row for role "${r}"`);
     else if (!row.bot || row.bot.startsWith('<')) errors.push(`team.md: the ${r} bot has no name yet. Use the owner's name for it, or the default (node tools/factory.cjs names).`);
   }
-  if (team.hatteraTeam) for (const other of fs.readdirSync(projectsHome(env)).sort()) {
+  const ids = team.rows.map(r => r.botId).filter(Boolean);
+  for (const dup of new Set(ids.filter((n, i) => ids.indexOf(n) !== i))) errors.push(`team.md: the bot id "${dup}" is recorded for two roles`);
+  for (const other of fs.readdirSync(projectsHome(env)).sort()) {
     const file = path.join(projectsHome(env), other, 'team.md');
     if (other === id || !exists(file)) continue;
-    if (sameTeam(parseTeam(read(file)).hatteraTeam, team.hatteraTeam)) errors.push(`team.md: the Hattera team "${team.hatteraTeam}" is also project "${other}"'s team. Every project has a team of its own`);
+    const theirs = parseTeam(read(file));
+    if (team.hatteraTeam && sameTeam(theirs.hatteraTeam, team.hatteraTeam)) errors.push(`team.md: the Hattera team "${team.hatteraTeam}" is also project "${other}"'s team. Every project has a team of its own`);
+    for (const row of theirs.rows) if (row.botId && ids.includes(row.botId)) errors.push(`team.md: the bot id "${row.botId}" is also recorded as project "${other}"'s ${row.role}. A bot belongs to one project`);
   }
   const names = team.rows.map(r => r.bot.toLowerCase()).filter(n => n && !n.startsWith('<'));
   for (const dup of new Set(names.filter((n, i) => names.indexOf(n) !== i))) errors.push(`team.md: the name "${dup}" is used for two bots`);
@@ -390,8 +397,8 @@ function init(id, opts, env = process.env) {
     .replace(/(^## Playbooks\n)[^\n]*/m, `$1${playbooks.join(', ')}`)
     .replace(/(^## Team\n)[^\n]*/m, `$1${team.join(', ')}`);
   fs.writeFileSync(path.join(home, 'profile.md'), profile);
-  const rows = team.map(r => `| ${r} | ${names[r]} | |`).join('\n');
-  fs.writeFileSync(path.join(home, 'team.md'), `# Team: ${id}\nHattera team: ${hatteraTeam}\n\n| Role | Bot | Works with |\n|---|---|---|\n${rows}\n`);
+  const rows = team.map(r => `| ${r} | ${names[r]} | | |`).join('\n');
+  fs.writeFileSync(path.join(home, 'team.md'), `# Team: ${id}\nHattera team: ${hatteraTeam}\n\n| Role | Bot | Works with | Bot id |\n|---|---|---|---|\n${rows}\n`);
   return {home, playbooks, team, names, hatteraTeam};
 }
 
@@ -419,15 +426,68 @@ function soul(role, opts = {}, env = process.env) {
 
 /** Reads Hattera's list_team_setup result: {teams, bots: [{id, name, title, section, chiefOfStaff}], instances}. */
 function readCatalog(catalog) {
-  const c = typeof catalog === 'string' ? JSON.parse(catalog) : catalog;
-  if (!c || !Array.isArray(c.teams) || !Array.isArray(c.bots) || !Array.isArray(c.instances)) throw Error('the catalog is not a list_team_setup result: it needs "teams", "bots" and "instances"');
+  const cut = 'Hattera shortens a long tool result. Read the whole of it with tool_result_read, save all of it to the file, and run this again; never retype or shorten it';
+  let c = catalog;
+  if (typeof catalog === 'string') try { c = JSON.parse(catalog); } catch { throw Error(`the catalog file is not complete JSON. ${cut}`); }
+  if (!c || !Array.isArray(c.teams) || !Array.isArray(c.bots) || !Array.isArray(c.instances)) throw Error(`the catalog is not a whole list_team_setup result: it needs "teams", "bots" and "instances". ${cut}`);
+  for (const b of c.bots) if (!b || typeof b.id !== 'string' || typeof b.name !== 'string') throw Error(`the catalog has a bot without an id or a name. ${cut}`);
   return c;
+}
+const describeBot = b => `${b.name} (id ${b.id}${b.title ? `, ${b.title}` : ''}, in ${b.section ? `team "${b.section}"` : 'no team'})`;
+
+/** Writes bot ids into a team.md role table, adding the "Bot id" column when the file predates it. */
+function recordBotIds(file, idsByRole) {
+  const out = read(file).split('\n').map(line => {
+    const cells = line.match(/^\|(.+)\|\s*$/);
+    if (!cells) return line;
+    const c = cells[1].split('|').map(x => x.trim());
+    while (c.length < 4) c.push(c[0] === 'Role' ? 'Bot id' : /^-+$/.test(c[0]) ? '---' : '');
+    if (Object.hasOwn(idsByRole, c[0])) c[3] = idsByRole[c[0]];
+    return /^-+$/.test(c[0]) ? `|${c.join('|')}|` : `| ${c.join(' | ')} |`.replace(/\|  (?=\|)/g, '| ');
+  });
+  fs.writeFileSync(file, out.join('\n'));
+}
+
+/** Every bot id another project records, so one project never takes another's bot. */
+function idsOfOtherProjects(id, env) {
+  const taken = new Map();
+  for (const other of fs.readdirSync(projectsHome(env))) {
+    const file = path.join(projectsHome(env), other, 'team.md');
+    if (other !== id && exists(file)) for (const row of parseTeam(read(file)).rows) if (row.botId) taken.set(row.botId, other);
+  }
+  return taken;
+}
+
+/** Records an existing bot as this project's bot for a role. The id is the owner's to confirm: this is
+ *  the only way a bot that sits outside the project's team becomes the project's. */
+function adopt(id, pairs, opts = {}, env = process.env) {
+  const project = checkProject(id, env);
+  if (project.errors.length) throw Error(`project "${id}" does not pass its check; fix it first:\n${project.errors.map(e => `- ${e}`).join('\n')}`);
+  if (opts.catalog === undefined) throw Error('adopt needs the catalog: save the JSON result of list_team_setup to a file and pass --catalog <file>');
+  const catalog = readCatalog(opts.catalog), taken = idsOfOtherProjects(id, env), roles = project.profile.team.filter(r => r !== 'lead'), ids = {};
+  for (const pair of csv(pairs)) {
+    const at = pair.indexOf('='), role = pair.slice(0, at).trim(), botId = pair.slice(at + 1).trim();
+    if (at < 1 || !botId) throw Error(`entry not understood: "${pair}" (write role=botId)`);
+    if (!roles.includes(role)) throw Error(`"${role}" is not a role of this project's team (${roles.join(', ')})`);
+    const found = catalog.bots.find(b => b.id === botId);
+    if (!found) throw Error(`the catalog has no bot with id "${botId}"`);
+    if (found.chiefOfStaff) throw Error(`${describeBot(found)} is a lead bot; a lead is never a project's worker`);
+    if (taken.has(botId)) throw Error(`${describeBot(found)} is already project "${taken.get(botId)}"'s bot. A bot belongs to one project`);
+    if (Object.values(ids).includes(botId)) throw Error(`the bot id "${botId}" is given for two roles`);
+    const recorded = project.team.rows.find(r => r.role === role).botId;
+    if (recorded && recorded !== botId) throw Error(`${id}'s ${role} is already recorded as bot "${recorded}". Clear that id in team.md first if the owner wants to replace it`);
+    ids[role] = botId;
+  }
+  if (!Object.keys(ids).length) throw Error('nothing to adopt: write role=botId');
+  recordBotIds(path.join(project.home, 'team.md'), ids);
+  return {ids};
 }
 
 /** The one propose_team_setup plan for a project: its own team, and every bot of the project in it.
- *  Everything Hattera-side comes from the catalog (the list_team_setup result), nothing from flags or
- *  memory: the team the lead is really in, whether the project's team exists, which of the project's
- *  bots exist and where, and the default model. The lead sends the plan unchanged.
+ *  A project's bot is known by its Hattera id, recorded in team.md; a name alone never claims a bot
+ *  outside the project's own team. Everything Hattera-side comes from the catalog (the list_team_setup
+ *  result), nothing from flags or memory. The lead sends the plan unchanged.
+ *  Side effect: a bot found in the project's own team under its team.md name gets its id recorded.
  *  Returns plan: null when every bot of the project is already in its team. */
 function setupPlan(id, opts = {}, env = process.env) {
   const project = checkProject(id, env);
@@ -435,44 +495,67 @@ function setupPlan(id, opts = {}, env = process.env) {
   const team = project.team.hatteraTeam, roles = project.profile.team.filter(r => r !== 'lead');
   if (!roles.length) throw Error(`project "${id}" has no role besides the lead, so there is no team to set up`);
   if (opts.catalog === undefined) throw Error('setup needs the catalog: save the JSON result of list_team_setup to a file and pass --catalog <file>');
-  const catalog = readCatalog(opts.catalog);
+  const catalog = readCatalog(opts.catalog), teamFile = path.join(project.home, 'team.md');
+  const row = role => project.team.rows.find(r => r.role === role);
+  const inTeam = b => b.section === team;
 
-  // The lead, and the team it is really in.
-  const chiefs = catalog.bots.filter(b => b.chiefOfStaff);
-  const lead = opts.lead ? catalog.bots.find(b => b.id === opts.lead || sameTeam(b.name, opts.lead)) : chiefs.length === 1 ? chiefs[0] : null;
-  if (!lead) throw Error(opts.lead ? `the catalog has no bot "${opts.lead}"` : `the catalog lists ${chiefs.length} lead bots; say which one you are with --lead <your bot id>`);
-  if (sameTeam(lead.section, team)) throw Error(`"${team}" is the lead's own team. A project has a team of its own: change the "Hattera team:" line in ${id}'s team.md`);
-
-  // The project's team: new, or already there under exactly this name.
+  // A lead is never in a project's team. The lead that asks is always in the catalog with its own team,
+  // so no lead in the project's team means the project's team is not the lead's.
+  const leadHere = catalog.bots.find(b => b.chiefOfStaff && sameTeam(b.section, team));
+  if (leadHere) throw Error(`"${team}" is the team of the lead bot ${describeBot(leadHere)}. A project has a team of its own: change the "Hattera team:" line in ${id}'s team.md`);
   const exact = catalog.teams.includes(team), lookalike = catalog.teams.find(t => t !== team && sameTeam(t, team));
   if (lookalike) throw Error(`a team named "${lookalike}" exists, which differs from "${team}" only by case. Use that exact name in ${id}'s team.md, or another name`);
 
-  // Each role's bot: in the team already (nothing to do), in the lead's team by mistake (move it), or new.
+  // Record the ids of bots that are in the project's own team under their team.md name. Inside that
+  // team a name is enough: the team belongs to this project alone.
+  const taken = idsOfOtherProjects(id, env), learned = {};
+  for (const role of roles) {
+    if (row(role).botId) continue;
+    const named = catalog.bots.filter(b => inTeam(b) && !b.chiefOfStaff && sameTeam(b.name, row(role).bot) && !taken.has(b.id));
+    if (named.length > 1) throw Error(`team "${team}" has more than one bot named "${row(role).bot}": ${named.map(describeBot).join('; ')}. Rename or remove one, or record the right one with: adopt ${id} ${role}=<bot id>`);
+    if (named.length) learned[role] = named[0].id;
+  }
+  if (Object.keys(learned).length) recordBotIds(teamFile, learned);
+  const botId = role => row(role).botId || learned[role] || '';
+
+  // Bots known by id: in place, or to be moved in. A known bot that sits in a team without a lead means
+  // the owner renamed the project's team; that is theirs to keep, so say so instead of moving bots back.
+  const known = roles.filter(botId).map(role => ({role, bot: catalog.bots.find(b => b.id === botId(role))}));
+  const gone = known.filter(k => !k.bot);
+  if (gone.length) throw Error(`${gone.map(k => `${id}'s ${k.role} (bot id ${botId(k.role)})`).join(' and ')} is not in the catalog: the bot was deleted, or you cannot reach its team. Ask the owner. To set up a new bot for the role, clear its id in team.md`);
+  const away = known.filter(k => !inTeam(k.bot));
+  const leadTeams = new Set(catalog.bots.filter(b => b.chiefOfStaff).map(b => b.section || ''));
+  const renamed = away.filter(k => !leadTeams.has(k.bot.section || ''));
+  if (renamed.length) throw Error(`${renamed.map(k => describeBot(k.bot)).join('; ')}: this project's bot is in a team that is not "${team}". If the owner renamed the project's team, put the new name on the "Hattera team:" line in ${id}'s team.md. If the bot left the project, clear its id there`);
+
+  // Roles with no bot yet. A bot of the same name outside the team may be this project's bot that was
+  // put in the wrong team, or somebody else's: only the owner can say, so nothing is moved on a name.
   const defaultModel = () => {
     const usable = catalog.instances.filter(i => i.ready && i.modelsChosen !== false && i.models && i.models.default);
-    const pick = usable.find(i => i.instanceId === lead.modelSelection?.instanceId) || usable[0];
+    const leads = catalog.bots.filter(b => b.chiefOfStaff);
+    const pick = (leads.length === 1 && usable.find(i => i.instanceId === leads[0].modelSelection?.instanceId)) || usable[0];
     if (!pick) throw Error('the catalog shows no ready engine with a model chosen, so a new bot has no model. Ask the owner to sign in to an engine and choose a model');
     return {instanceId: pick.instanceId, model: pick.models.default};
   };
-  const operations = [], inPlace = [];
-  for (const role of roles) {
-    const name = project.team.rows.find(r => r.role === role).bot;
-    const named = catalog.bots.filter(b => b.id !== lead.id && sameTeam(b.name, name));
-    const here = named.filter(b => exact && b.section === team), stray = named.filter(b => sameTeam(b.section, lead.section));
-    if (here.length > 1 || (!here.length && stray.length > 1)) throw Error(`more than one bot is named "${name}" in team "${here.length > 1 ? team : lead.section}"; rename or remove one before setup`);
-    if (here.length) inPlace.push(role);
-    else if (stray.length) operations.push({action: 'update', botId: stray[0].id, fields: {section: team}});
-    else operations.push({action: 'create', key: role, fields: {name, title: project.roles[role].meta.title, soul: soul(role, {project: id}, env), section: team, modelSelection: defaultModel()}});
+  const operations = away.map(k => ({action: 'update', botId: k.bot.id, fields: {section: team}}));
+  const unclear = [];
+  for (const role of roles.filter(r => !botId(r))) {
+    const same = catalog.bots.filter(b => !inTeam(b) && !b.chiefOfStaff && sameTeam(b.name, row(role).bot) && !taken.has(b.id));
+    if (same.length) unclear.push(`${role}: ${same.map(describeBot).join('; ')}`);
+    else operations.push({action: 'create', key: role, fields: {name: row(role).bot, title: project.roles[role].meta.title, soul: soul(role, {project: id}, env), section: team, modelSelection: defaultModel()}});
   }
-  if (!operations.length) return {plan: null, team, creates: 0, moves: 0, later: 0, inPlace};
-  const now = operations.slice(0, PLAN_MAX);
+  if (unclear.length) throw Error(`a bot with the name of one of ${id}'s bots already exists outside team "${team}":\n${unclear.map(u => `- ${u}`).join('\n')}\nAsk the owner which it is. If it is this project's bot, record it: node tools/factory.cjs adopt ${id} <role>=<bot id> --catalog <file>, then run setup again and it is moved into the team. If it is not, give this project's bot another name in team.md`);
+
+  const result = {team, recorded: learned, inPlace: known.filter(k => inTeam(k.bot)).map(k => k.role), seen: {teams: catalog.teams.length, bots: catalog.bots.length}};
+  if (!operations.length) return {...result, plan: null, creates: 0, moves: 0, later: 0};
+  const max = opts.max || PLAN_MAX, now = operations.slice(0, max);
   const plan = {reason: `Set up the ${team} team for project ${id}: ${roles.join(', ')}.`};
   if (!exact) plan.newTeams = [team];
   plan.operations = now;
-  return {plan, team, creates: now.filter(o => o.action === 'create').length, moves: now.filter(o => o.action === 'update').length, later: operations.length - now.length, inPlace};
+  return {...result, plan, creates: now.filter(o => o.action === 'create').length, moves: now.filter(o => o.action === 'update').length, later: operations.length - now.length};
 }
 
-module.exports = {ROOT, MANIFEST, PLAN_MAX, setupPlan, teamNameFor, NAME_PLACEHOLDER, DEFAULT_NAMES, projectsHome, parseRole, parsePlaybook, parseProfile, parseTeam, checkLibrary, checkProject, init, soul, skillNames};
+module.exports = {ROOT, MANIFEST, PLAN_MAX, setupPlan, adopt, teamNameFor, NAME_PLACEHOLDER, DEFAULT_NAMES, projectsHome, parseRole, parsePlaybook, parseProfile, parseTeam, checkLibrary, checkProject, init, soul, skillNames};
 
 if (require.main === module) {
   const [command, ...rest] = process.argv.slice(2);
@@ -494,15 +577,23 @@ if (require.main === module) {
       if (flag('project')) throw Error(`a project's bots are set up with one plan: node tools/factory.cjs setup ${flag('project')} --catalog <file with the list_team_setup result>. It holds every bot's instructions and puts each bot in the project's own team.`);
       process.stdout.write(soul(positional[0]));
     } else if (command === 'release') console.log(MANIFEST.release);
-    else if (command === 'setup') {
+    else if (command === 'setup' || command === 'adopt') {
       const file = flag('catalog');
-      if (!file) throw Error('setup needs --catalog <file>: save the JSON result of list_team_setup to a file first');
+      if (!file) throw Error(`${command} needs --catalog <file>: save the JSON result of list_team_setup to a file first`);
       if (!exists(file)) throw Error(`no catalog file at ${file}`);
-      const made = setupPlan(positional[0], {catalog: read(file), lead: flag('lead')});
-      if (!made.plan) { console.error(`Nothing to set up: every bot of this project is already in team "${made.team}".`); return; }
-      process.stdout.write(JSON.stringify(made.plan, null, 2) + '\n');
-      console.error(`Plan for team "${made.team}": ${made.creates} bot(s) to create, ${made.moves} to move in${made.inPlace.length ? `, ${made.inPlace.length} already there` : ''}. Send it as it is with propose_team_setup.${made.later ? ` Hattera takes ${PLAN_MAX} bots per plan: when this one is applied, call list_team_setup again and run setup again for the other ${made.later}.` : ''}`);
+      if (command === 'adopt') {
+        const made = adopt(positional[0], positional.slice(1).join(','), {catalog: read(file)});
+        console.log(`Recorded in team.md: ${Object.entries(made.ids).map(([r, i]) => `${r} = ${i}`).join(', ')}. Now run: node tools/factory.cjs setup ${positional[0]} --catalog <file>`);
+      } else {
+        const made = setupPlan(positional[0], {catalog: read(file)});
+        const seen = `Read from the catalog: ${made.seen.teams} team(s), ${made.seen.bots} bot(s).`;
+        const recorded = Object.keys(made.recorded).length ? ` Recorded bot ids in team.md for: ${Object.keys(made.recorded).join(', ')}.` : '';
+        if (made.plan) process.stdout.write(JSON.stringify(made.plan, null, 2) + '\n');
+        console.error(made.plan
+          ? `${seen}${recorded} Plan for team "${made.team}": ${made.creates} bot(s) to create, ${made.moves} to move in${made.inPlace.length ? `, ${made.inPlace.length} already there` : ''}. Send it as it is with propose_team_setup. When it is applied, call list_team_setup again and run setup again: that records the new bots' ids${made.later ? ` and plans the other ${made.later} (Hattera takes ${PLAN_MAX} bots per plan)` : ''}.`
+          : `${seen}${recorded} Nothing to set up: every bot of this project is in team "${made.team}".`);
+      }
     }
-    else { console.error('Usage: factory.cjs home | names | check [project id] | init <project id> --repo <path> [--playbooks a,b] [--roles a,b] [--names role=Name,...] [--team "Team name"] [--branch main] | soul <role> | setup <project id> --catalog <file> [--lead <bot id or name>] | release'); process.exit(2); }
+    else { console.error('Usage: factory.cjs home | names | check [project id] | init <project id> --repo <path> [--playbooks a,b] [--roles a,b] [--names role=Name,...] [--team "Team name"] [--branch main] | soul <role> | setup <project id> --catalog <file> | adopt <project id> role=botId[,role=botId] --catalog <file> | release'); process.exit(2); }
   } catch (e) { console.error(e.message); process.exit(1); }
 }

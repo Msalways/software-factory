@@ -38,15 +38,18 @@ Ask once: "Do you want your own names for the bots, or the factory's defaults?" 
 Safety defaults (ask before anything leaves the machine, never merge, never deploy) loosen only when the owner says so.
 
 ## 5. Propose the team once
-Every project has its own team in Hattera, named in its `team.md`. You stay in your own team and lead the project's team from there. The tool builds the whole plan from what Hattera reports, so never write a plan by hand and never use `create_bot` for a project's bot.
-1. Call `list_team_setup`. Save its JSON result, unchanged, to a file in your working folder.
-2. Run `node <factory root>/tools/factory.cjs setup <project id> --catalog <that file>`. Add `--lead <your bot id>` only when it asks. It prints the one plan: the project's team, and each bot with its name, title, instructions, model and that team. A bot of this project that already exists is left alone when it is in the team, and moved in when it sits in your team.
+Every project has its own team in Hattera, named in its `team.md`. You stay in your own team and lead the project's team from there. A project's bot is known by its Hattera id, which the tool records in `team.md`. The tool builds the whole plan from what Hattera reports, so never write a plan by hand and never use `create_bot` for a project's bot.
+1. Call `list_team_setup`. Save its whole JSON result, unchanged, to a file in your working folder. If Hattera shortened the result, read all of it with `tool_result_read` first. Never retype or trim it: a bot left out can be made twice.
+2. Run `node <factory root>/tools/factory.cjs setup <project id> --catalog <that file>`. It prints the one plan: the project's team, and each missing bot with its name, title, instructions, model and that team. It says how many teams and bots it read; check that against the list.
 3. Send the printed plan, unchanged, as ONE `propose_team_setup`. If the result is pending, end your turn. Never repeat the proposal.
-4. When the tool or Hattera refuses, do what the message says and stop there. Do not work around it:
-   - The team name is taken, is your own team, or differs from an existing one only by case: change the `Hattera team:` line in `team.md` with the owner, then run steps 1 to 3 again.
+4. When the plan is applied, do steps 1 and 2 once more. The tool records the new bots' ids in `team.md` and says there is nothing left to set up, or plans the rest.
+5. When the tool or Hattera refuses, do what the message says and stop there. Do not work around it:
+   - A bot with the same name exists outside the project's team: ask the owner whether it is this project's bot. On yes, run `factory.cjs adopt <project id> <role>=<bot id> --catalog <file>` with the id the message gives, then run setup again; the bot is moved in. On no, give this project's bot another name in `team.md`.
+   - The team name is taken by a lead's team, or differs from an existing one only by case: change the `Hattera team:` line in `team.md` with the owner, then start again at step 1.
    - Hattera says the team exists but your list does not show it: the owner made it. Ask the owner to give you that team, or to choose another name.
+   - A project bot is in a team with another name: the owner renamed the team. Put the new name in `team.md`.
    - A bot is busy: wait for its work to end, or ask the owner to stop it.
-5. Adding a role later: add it to the profile and `team.md`, then run steps 1 to 3 again. The plan holds only what is missing.
+6. Adding a role later: add it to the profile and `team.md`, then start again at step 1. The plan holds only what is missing.
 
 ## 6. Finish
 1. When the bots exist, get their ids from `list_bots`. Create the project's standing Fixes room (for small work, one thread per item) with `create_room`: `name`, `member_bot_ids`, and the `bulletin` "One thread per item, nothing else here." Hattera keeps a room you create in your own team, and you can manage it only while it stays there: tell the owner, and name the room after the project.
