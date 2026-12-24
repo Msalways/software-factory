@@ -47,7 +47,8 @@ Every project has its own team in Hattera, named in its `team.md`. You stay in y
    - A bot with the same name exists outside the project's team: ask the owner whether it is this project's bot. On yes, run `factory.cjs adopt <project id> <role>=<bot id> --catalog <file>` with the id the message gives, then run setup again; the bot is moved in. On no, give this project's bot another name in `team.md`.
    - The team name is taken by a lead's team, or differs from an existing one only by case: change the `Hattera team:` line in `team.md` with the owner, then start again at step 1.
    - Hattera says the team exists but your list does not show it: the owner made it. Ask the owner to give you that team, or to choose another name.
-   - A project bot is in a team with another name: the owner renamed the team. Put the new name in `team.md`.
+   - Every bot of the project is in a team with another name: the owner renamed the team. Put the new name in `team.md`.
+   - One bot of the project is outside its team: ask the owner. On yes, run setup again with `--move-in`. If the bot left the project, clear its id in `team.md`.
    - A bot is busy: wait for its work to end, or ask the owner to stop it.
 6. Adding a role later: add it to the profile and `team.md`, then start again at step 1. The plan holds only what is missing.
 

@@ -238,7 +238,8 @@ test('a bot outside the team is never claimed by its name: the owner confirms it
   assert.throws(() => factory.adopt('plot', 'builder=lead-1', {catalog: stray}, env), /lead bot/);
   assert.throws(() => factory.adopt('plot', 'builder=zz', {catalog: stray}, env), /no bot with id/);
   assert.throws(() => factory.adopt('plot', 'tester=b-1', {catalog: stray}, env), /not a role of this project/);
-  assert.throws(() => factory.adopt('hat', 'builder=r-1', {catalog: stray}, env), /already recorded as bot "b-1"/);
+  assert.throws(() => factory.adopt('hat', 'builder=r-1', {catalog: stray}, env), /already hat's reviewer/);
+  assert.throws(() => factory.adopt('hat', 'builder=z-1', {catalog: catalogOf({bots: [bot('z-1', 'Zed', 'Factory Home')]})}, env), /already recorded as bot "b-1"/);
   const saved = read(home('plot'));
   fs.writeFileSync(home('plot'), saved.replace(/^\| builder \|.*$/m, `| builder | ${NAMES.builder} | | b-1 |`));
   assert.ok(factory.checkProject('plot', env).errors.some(e => /also recorded as project "hat"'s builder/.test(e)));
@@ -342,4 +343,44 @@ test('an installed lead can tell it is out of date, and reads skills from the fa
   assert.match(skill, /factory\.cjs adopt <project id> <role>=<bot id>/);
   assert.match(read(path.join(REPO, 'skills/factory-write-brief/SKILL.md')), /Never a role alone/);
   assert.doesNotMatch(skill, /factory\.cjs soul/);
+});
+
+test('the review\'s last cases: a list without a lead, moved bots, one id for two roles', () => {
+  const env = tmpHome();
+  readyProject(env, 'orbit-crew', 'builder,reviewer,tester');
+  const home = path.join(env.FACTORY_PROJECTS_HOME, 'orbit-crew', 'team.md');
+  // A list with no lead bot is not the whole result, so the lead's-team guard cannot be starved.
+  assert.throws(() => factory.setupPlan('orbit-crew', {catalog: {teams: ['Orbit Crew'], bots: [], instances: catalogOf().instances}}, env), /lists no lead bot/);
+  // The owner renamed the builder to the tester's name: the builder's id is not recorded a second time.
+  const set = catalogOf({teams: ['Factory Home', 'Orbit Crew'], bots: [bot('b-1', NAMES.builder, 'Orbit Crew'), bot('r-1', NAMES.reviewer, 'Orbit Crew')]});
+  factory.setupPlan('orbit-crew', {catalog: set}, env);
+  const renamed = catalogOf({teams: ['Factory Home', 'Orbit Crew'], bots: [bot('b-1', NAMES.tester, 'Orbit Crew'), bot('r-1', NAMES.reviewer, 'Orbit Crew')]});
+  assert.deepEqual(ops(factory.setupPlan('orbit-crew', {catalog: renamed}, env)), ['create:tester']);
+  assert.deepEqual(idsIn(env, 'orbit-crew'), {builder: 'b-1', reviewer: 'r-1'});
+  assert.throws(() => factory.adopt('orbit-crew', 'tester=b-1', {catalog: set}, env), /already orbit-crew's builder/);
+  // The owner made the builder the lead of the project's own team: still the project's team.
+  const ownLead = catalogOf({teams: ['Factory Home', 'Orbit Crew'], bots: [bot('b-1', NAMES.builder, 'Orbit Crew', {chiefOfStaff: true}), bot('r-1', NAMES.reviewer, 'Orbit Crew')]});
+  assert.deepEqual(ops(factory.setupPlan('orbit-crew', {catalog: ownLead}, env)), ['create:tester']);
+  // A recorded bot the owner moved to no team, or to a team without a lead: asked, then moved on a yes.
+  for (const where of ['', 'Side']) {
+    const moved = catalogOf({teams: ['Factory Home', 'Orbit Crew', 'Side'], bots: [bot('b-1', NAMES.builder, where), bot('r-1', NAMES.reviewer, 'Orbit Crew')]});
+    assert.throws(() => factory.setupPlan('orbit-crew', {catalog: moved}, env), /Ask the owner\. To move it into the team, run setup again with --move-in/);
+    assert.deepEqual(ops(factory.setupPlan('orbit-crew', {catalog: moved, moveIn: true}, env)), ['update:b-1', 'create:tester']);
+  }
+  // Every bot in one other team and no team of this name: a rename, reported and not undone.
+  const all = catalogOf({teams: ['Factory Home', 'New Name'], bots: [bot('b-1', NAMES.builder, 'New Name'), bot('r-1', NAMES.reviewer, 'New Name')]});
+  assert.throws(() => factory.setupPlan('orbit-crew', {catalog: all, moveIn: true}, env), /owner renamed the project's team/);
+  // Only the role table is rewritten, and a role has one row.
+  const saved = read(home);
+  fs.writeFileSync(home, saved + '\nContacts:\n| Who | Where |\n|---|---|\n| owner | chat |\n');
+  factory.adopt('orbit-crew', 'tester=t-9', {catalog: catalogOf({bots: [bot('t-9', 'Someone', 'Factory Home')]})}, env);
+  assert.match(read(home), /\| Who \| Where \|\n\|---\|---\|\n\| owner \| chat \|/);
+  assert.match(read(home), /\| tester \| .* \| \| t-9 \|/);
+  fs.writeFileSync(home, saved + '| builder | Twin | | |\n');
+  assert.ok(factory.checkProject('orbit-crew', env).errors.some(e => /role "builder" has two rows/.test(e)));
+  // Two projects with the same unrecorded names: the refusal says the bot may be the other project's.
+  readyProject(env, 'second', 'builder,reviewer');
+  readyProject(env, 'third', 'builder,reviewer');
+  const stray = catalogOf({bots: [bot('s-1', NAMES.builder, 'Factory Home')]});
+  assert.throws(() => factory.setupPlan('third', {catalog: stray}, env), /Project "second" uses the same name for a bot that has no id yet/);
 });
