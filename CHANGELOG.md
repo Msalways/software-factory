@@ -2,6 +2,10 @@
 
 Factory releases. The release number is `pack/manifest.json` `release`.
 
+## 3.0.1 (2026-12-24)
+- **One Hattera team per project.** `team.md` has a required `Hattera team:` line; `factory.cjs init` writes it (`--team "Name"`, or the project id as a title), and the project check fails without it or when it names the lead's own team. New `factory.cjs setup <project id>` prints the one `propose_team_setup` plan: the team in `newTeams`, every bot with its name, title, instructions and that team as its `section`. `--have role=botId` moves an existing bot in instead of creating it; `--team-exists` leaves `newTeams` out. The lead no longer writes the plan by hand. A `team.md` written by 3.0.0 needs the `Hattera team:` line added.
+- Onboarding skill: names the library paths, how to find the project's git command, delivery without a remote, and the default model of a ready engine.
+
 ## 3.0.0 (2026-12-24)
 - Reworked as a configurable team (factory v2 plan, milestone M1). The package holds one bot, the lead. Every other bot is created per project by the lead after an interview.
 - **Names are the owner's.** No instruction file fixes a bot name. Choose the lead's name with `--lead-name` when building the package (or rename it in Hattera). At project setup the lead asks once whether you want your own names or the factory's defaults (`pack/manifest.json`, `factory.cjs names`); `factory.cjs init --names role=Name,...` records them in `team.md`.

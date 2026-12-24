@@ -6,7 +6,10 @@
 //   node tools/factory.cjs init <project id> --repo <path or URL> [--playbooks a,b] [--roles a,b] [--branch main]
 //                                [--names role=Name,role=Name]   the owner's names; other roles get the default
 //   node tools/factory.cjs names                     print the default name for each role
+//                                [--team "Team name"]            the project's own Hattera team; default: the id as a title
 //   node tools/factory.cjs soul <role> [--project <project id>]   print a bot's standing instructions
+//   node tools/factory.cjs setup <project id> [--have role=botId,...] [--team-exists]
+//                                print the one propose_team_setup plan for the project's own team
 // File formats: docs/formats.md.
 const fs = require('node:fs');
 const path = require('node:path');
@@ -24,11 +27,24 @@ const LEVELS = ['suggest', 'start', 'full'];
 const NAME_PLACEHOLDER = "<the owner's name, or the default>";
 const DEFAULT_PLAYBOOKS = ['feature', 'small-change', 'bugfix'];
 const DEFAULT_ROLES = ['builder', 'reviewer'];
+// Hattera's limit for a team (section) name.
+const TEAM_NAME_MAX = 60;
 
 const read = f => fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
 const exists = f => fs.existsSync(f);
 const list = (dir, ext) => exists(dir) ? fs.readdirSync(dir).filter(n => n.endsWith(ext)).sort() : [];
-const DEFAULT_NAMES = JSON.parse(fs.readFileSync(path.join(ROOT, 'pack', 'manifest.json'), 'utf8')).defaults.names;
+const MANIFEST_DEFAULTS = JSON.parse(fs.readFileSync(path.join(ROOT, 'pack', 'manifest.json'), 'utf8')).defaults;
+const DEFAULT_NAMES = MANIFEST_DEFAULTS.names;
+/** A project's team name when the owner gave none: the id as a title ("plotbook-bench" -> "Plotbook Bench"). */
+const teamNameFor = id => id.split('-').filter(Boolean).map(w => w[0].toUpperCase() + w.slice(1)).join(' ');
+/** Why a project team name cannot be used, or null. A project never shares the lead's own team. */
+function teamNameProblem(name) {
+  if (!name) return 'is missing';
+  if (name.length > TEAM_NAME_MAX) return `is ${name.length} characters; the limit is ${TEAM_NAME_MAX}`;
+  if (/[|<>\n]/.test(name)) return 'may not contain |, < or >';
+  if (name.toLowerCase() === String(MANIFEST_DEFAULTS.teamName).toLowerCase()) return `is the lead's own team; a project has a team of its own`;
+  return null;
+}
 const csv = s => String(s || '').split(',').map(x => x.trim()).filter(Boolean);
 
 function projectsHome(env = process.env) {
@@ -212,6 +228,9 @@ function parseProfile(text, file = 'profile.md') {
 function parseTeam(text, file = 'team.md') {
   const errors = [], err = m => errors.push(`${file}: ${m}`);
   if (!/^# Team: \S+/.test(text)) err('first line must be "# Team: <project id>"');
+  const hatteraTeam = ((text.match(/^Hattera team:[ \t]*(.*)$/m) || [])[1] || '').trim();
+  const problem = teamNameProblem(hatteraTeam);
+  if (problem) err(`the "Hattera team:" line ${problem}. Every project has its own team in Hattera; name it under the title, for example "Hattera team: My Project"`);
   const rows = [];
   for (const line of text.split('\n')) {
     const cells = line.match(/^\|(.+)\|\s*$/);
@@ -222,7 +241,7 @@ function parseTeam(text, file = 'team.md') {
   }
   if (!rows.length) err('the role table is missing');
   const pairs = [...text.matchAll(/^- ([a-z][a-z0-9_-]*) (checks|\+) ([a-z][a-z0-9_-]*)\s*$/gm)].map(m => ({a: m[1], kind: m[2], b: m[3]}));
-  return {rows, pairs, errors};
+  return {hatteraTeam, rows, pairs, errors};
 }
 
 // ---- checks ----
@@ -351,6 +370,9 @@ function init(id, opts, env = process.env) {
     chosen[role] = name;
   }
   const names = Object.fromEntries(team.map(r => [r, chosen[r] || DEFAULT_NAMES[r] || NAME_PLACEHOLDER]));
+  const hatteraTeam = String(opts.team || teamNameFor(id)).replace(/\s+/g, ' ').trim();
+  const teamProblem = teamNameProblem(hatteraTeam);
+  if (teamProblem) throw Error(`the project's team name "${hatteraTeam}" ${teamProblem}. Pass --team "<name>"`);
   const profile = read(path.join(ROOT, 'shared', 'templates', 'profile.md'))
     .replace(/^# Pipeline: .*$/m, `# Pipeline: ${id}`)
     .replace(/^Repo:.*$/m, `Repo: ${opts.repo}   Default branch: ${opts.branch || 'main'}   Confidential: ${opts.confidential ? 'yes' : 'no'}`)
@@ -358,8 +380,8 @@ function init(id, opts, env = process.env) {
     .replace(/(^## Team\n)[^\n]*/m, `$1${team.join(', ')}`);
   fs.writeFileSync(path.join(home, 'profile.md'), profile);
   const rows = team.map(r => `| ${r} | ${names[r]} | |`).join('\n');
-  fs.writeFileSync(path.join(home, 'team.md'), `# Team: ${id}\n\n| Role | Bot | Works with |\n|---|---|---|\n${rows}\n`);
-  return {home, playbooks, team, names};
+  fs.writeFileSync(path.join(home, 'team.md'), `# Team: ${id}\nHattera team: ${hatteraTeam}\n\n| Role | Bot | Works with |\n|---|---|---|\n${rows}\n`);
+  return {home, playbooks, team, names, hatteraTeam};
 }
 
 function soul(role, opts = {}, env = process.env) {
@@ -384,7 +406,33 @@ function soul(role, opts = {}, env = process.env) {
   return out.join('\n\n') + '\n';
 }
 
-module.exports = {ROOT, NAME_PLACEHOLDER, DEFAULT_NAMES, projectsHome, parseRole, parsePlaybook, parseProfile, parseTeam, checkLibrary, checkProject, init, soul, skillNames};
+/** The one propose_team_setup plan for a project: its own team, and every bot of the project in it.
+ *  The lead adds a modelSelection to each create and sends the plan unchanged. `have` maps a role to
+ *  the id of a bot that already exists; such a bot is moved into the team instead of created. */
+function setupPlan(id, opts = {}, env = process.env) {
+  const project = checkProject(id, env);
+  if (project.errors.length) throw Error(`project "${id}" does not pass its check; fix it first:\n${project.errors.map(e => `- ${e}`).join('\n')}`);
+  const team = project.team.hatteraTeam, roles = project.profile.team.filter(r => r !== 'lead');
+  if (!roles.length) throw Error(`project "${id}" has no role besides the lead, so there is no team to set up`);
+  const have = {};
+  for (const pair of csv(opts.have)) {
+    const at = pair.indexOf('='), role = pair.slice(0, at).trim(), botId = pair.slice(at + 1).trim();
+    if (at < 1 || !botId) throw Error(`--have entry not understood: "${pair}" (write role=botId)`);
+    if (!roles.includes(role)) throw Error(`--have names role "${role}", which is not in this project's team (${roles.join(', ')})`);
+    have[role] = botId;
+  }
+  const operations = roles.map(role => {
+    if (have[role]) return {action: 'update', botId: have[role], fields: {section: team}};
+    const name = project.team.rows.find(r => r.role === role).bot;
+    return {action: 'create', key: role, fields: {name, title: project.roles[role].meta.title, soul: soul(role, {project: id}, env), section: team, modelSelection: null}};
+  });
+  const plan = {reason: `Set up the ${team} team for project ${id}: ${roles.join(', ')}.`};
+  if (!opts.teamExists) plan.newTeams = [team];
+  plan.operations = operations;
+  return {plan, team, creates: operations.filter(o => o.action === 'create').length, moves: operations.filter(o => o.action === 'update').length};
+}
+
+module.exports = {ROOT, setupPlan, teamNameFor, NAME_PLACEHOLDER, DEFAULT_NAMES, projectsHome, parseRole, parsePlaybook, parseProfile, parseTeam, checkLibrary, checkProject, init, soul, skillNames};
 
 if (require.main === module) {
   const [command, ...rest] = process.argv.slice(2);
@@ -398,9 +446,14 @@ if (require.main === module) {
       if (result.errors.length) { console.error(result.errors.map(e => `- ${e}`).join('\n')); console.error(`\n${result.errors.length} problem(s).`); process.exit(1); }
       console.log(positional[0] ? `OK: project ${positional[0]} at ${result.home}` : `OK: ${Object.keys(result.roles).length} roles, ${Object.keys(result.playbooks).length} playbooks, ${result.skills.length} skills`);
     } else if (command === 'init') {
-      const made = init(positional[0], {repo: flag('repo'), playbooks: flag('playbooks'), roles: flag('roles'), branch: flag('branch'), names: flag('names'), confidential: rest.includes('--confidential')});
-      console.log(`Created ${made.home}\n  playbooks: ${made.playbooks.join(', ')}\n  team: ${made.team.map(r => `${r} = ${made.names[r]}`).join(', ')}\nNext: edit profile.md, then run: node tools/factory.cjs check ${positional[0]}`);
+      const made = init(positional[0], {repo: flag('repo'), playbooks: flag('playbooks'), roles: flag('roles'), branch: flag('branch'), names: flag('names'), team: flag('team'), confidential: rest.includes('--confidential')});
+      console.log(`Created ${made.home}\n  playbooks: ${made.playbooks.join(', ')}\n  Hattera team: ${made.hatteraTeam}\n  team: ${made.team.map(r => `${r} = ${made.names[r]}`).join(', ')}\nNext: edit profile.md, then run: node tools/factory.cjs check ${positional[0]}`);
     } else if (command === 'soul') process.stdout.write(soul(positional[0], {project: flag('project')}));
-    else { console.error('Usage: factory.cjs home | names | check [project id] | init <project id> --repo <path> [--playbooks a,b] [--roles a,b] [--names role=Name,...] [--branch main] | soul <role> [--project <project id>]'); process.exit(2); }
+    else if (command === 'setup') {
+      const made = setupPlan(positional[0], {have: flag('have'), teamExists: rest.includes('--team-exists')});
+      process.stdout.write(JSON.stringify(made.plan, null, 2) + '\n');
+      console.error(`Plan for team "${made.team}": ${made.creates} bot(s) to create, ${made.moves} to move in.${made.creates ? ' Replace every "modelSelection": null with exact ids from list_team_setup.' : ''} Send the plan as it is with propose_team_setup.`);
+    }
+    else { console.error('Usage: factory.cjs home | names | check [project id] | init <project id> --repo <path> [--playbooks a,b] [--roles a,b] [--names role=Name,...] [--team "Team name"] [--branch main] | soul <role> [--project <project id>] | setup <project id> [--have role=botId,...] [--team-exists]'); process.exit(2); }
   } catch (e) { console.error(e.message); process.exit(1); }
 }

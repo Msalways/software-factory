@@ -143,3 +143,40 @@ test('nothing private or Hattera-internal is in the repository', () => {
   for (const f of tools) assert.doesNotMatch(read(f), dataFolder, `${path.basename(f)} reaches for a home or Hattera data folder`);
   assert.ok(!factory.projectsHome({}).startsWith(REPO + path.sep), 'the default projects home is outside the repository');
 });
+
+test('every project has its own Hattera team, and the setup plan puts every bot in it', () => {
+  const env = tmpHome();
+  const made = factory.init('plot-book', {repo: '/srv/demo', roles: 'builder,reviewer,debugger'}, env);
+  assert.equal(made.hatteraTeam, 'Plot Book');
+  const profile = path.join(made.home, 'profile.md'), team = path.join(made.home, 'team.md');
+  fs.writeFileSync(profile, read(profile).split('\n').filter(l => !/<[^<>]{2,}>/.test(l) || /^Repo:/.test(l)).join('\n').replace(/^Repo:.*$/m, 'Repo: /srv/demo   Default branch: main   Confidential: no').replace('## Checks\n', '## Checks\n- tests: make test\n'));
+  assert.deepEqual(factory.checkProject('plot-book', env).errors, []);
+
+  const {plan} = factory.setupPlan('plot-book', {}, env);
+  assert.deepEqual(plan.newTeams, ['Plot Book']);
+  assert.deepEqual(plan.operations.map(o => o.action + ':' + o.key), ['create:builder', 'create:reviewer', 'create:debugger']);
+  for (const op of plan.operations) {
+    assert.equal(op.fields.section, 'Plot Book', 'every bot of the project is in the project team');
+    assert.equal(op.fields.name, factory.DEFAULT_NAMES[op.key]);
+    assert.ok(op.fields.title && op.fields.soul.includes('Repository: /srv/demo'));
+    assert.equal(op.fields.modelSelection, null, 'the model is the lead\'s to fill in from list_team_setup');
+  }
+  assert.ok(!plan.operations.some(o => o.key === 'lead'), 'the lead stays in its own team');
+
+  // Bots that exist are moved into the team, not created again; an existing team is not declared new.
+  const again = factory.setupPlan('plot-book', {have: 'builder=b-1,reviewer=r-1', teamExists: true}, env).plan;
+  assert.equal(again.newTeams, undefined);
+  assert.deepEqual(again.operations.slice(0, 2), [{action: 'update', botId: 'b-1', fields: {section: 'Plot Book'}}, {action: 'update', botId: 'r-1', fields: {section: 'Plot Book'}}]);
+  assert.equal(again.operations[2].action, 'create');
+  assert.throws(() => factory.setupPlan('plot-book', {have: 'tester=t-1'}, env), /not in this project's team/);
+
+  // No team line, or the lead's own team: the project fails its check and no plan is made.
+  const saved = read(team);
+  fs.writeFileSync(team, saved.replace(/^Hattera team:.*\n/m, ''));
+  assert.ok(factory.checkProject('plot-book', env).errors.some(e => /"Hattera team:" line is missing/.test(e)));
+  assert.throws(() => factory.setupPlan('plot-book', {}, env), /does not pass its check/);
+  fs.writeFileSync(team, saved.replace(/^Hattera team:.*$/m, 'Hattera team: software factory'));
+  assert.ok(factory.checkProject('plot-book', env).errors.some(e => /lead's own team/.test(e)));
+  assert.throws(() => factory.init('x', {repo: '/x', team: 'Software Factory'}, env), /lead's own team/);
+  assert.throws(() => factory.init('y', {repo: '/x', team: 'n'.repeat(61)}, env), /limit is 60/);
+});

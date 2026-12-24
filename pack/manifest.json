@@ -1,6 +1,6 @@
 {
   "id": "software-factory",
-  "release": "3.0.0",
+  "release": "3.0.1",
   "name": "Software Factory",
   "tagline": "A dev team you configure: a lead that learns your pipeline, the roles your project needs, and playbooks per kind of work.",
   "summary": "One lead bot that sets up a dev team for each project. It scans the repository, asks how you work, and proposes the roles the project needs. You name the bots yourself or take the factory's defaults. Work follows a playbook per kind (feature, small change, bug fix and more), each step with a role, a checkpoint and a named output. Hattera routes the models, runs the checks and keeps the records; this pack ships the roles, playbooks, skills and one helper tool.",

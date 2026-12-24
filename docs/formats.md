@@ -160,6 +160,7 @@ lead, builder, reviewer
 
 ```
 # Team: <project id>
+Hattera team: <team name>
 
 | Role | Bot | Works with |
 |---|---|---|
@@ -171,6 +172,7 @@ Pairs:
 - reviewer checks builder
 ```
 
+- `Hattera team` is required: every project has its own team in Hattera, and all of the project's bots except the lead are in it. The lead stays in its own team and leads the project's team from there. The name is at most 60 characters and is never the lead's own team. `factory.cjs init` writes it (`--team "Name"`, or the project id as a title), and `factory.cjs setup <project id>` builds the one `propose_team_setup` plan from it: `newTeams`, and the team as the `section` of every bot.
 - One row per role in the profile's team. `Bot` is the owner's name for that bot, or the factory's default when the owner gave none (`factory.cjs init --names role=Name,...` fills both in). No two bots share a name.
 - `Pairs` is optional. Each line is `<role> checks <role>` or `<role> + <role>`.
 
