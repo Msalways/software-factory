@@ -40,10 +40,10 @@ Safety defaults (ask before anything leaves the machine, never merge, never depl
 ## 5. Propose the team once
 1. Call `list_team_setup` for the exact bot, engine and model ids.
 2. For each new bot, run `node <factory root>/tools/factory.cjs soul <role> --project <project id>`.
-3. Send ONE `propose_team_setup` with a `reason` and all `operations`. A new bot is `action: create` with a `key` and `fields`: `name` (from `team.md`), `title`, `soul` (the command's output, unchanged) and `modelSelection` (exact ids from the list: the default model of an engine the list shows as ready, not the cheapest one; it is only a default, since routing picks per run). Use `update` with `botId` for an existing bot.
+3. Each project gets its own team, named after the project. Send ONE `propose_team_setup` with a `reason`, `newTeams: ["<project name>"]` and all `operations`; give every bot of the project `section: "<project name>"`. You stay in your own team and lead the project's team from there. If the project's team already exists in `list_team_setup`, use it and leave `newTeams` out. A new bot is `action: create` with a `key` and `fields`: `name` (from `team.md`), `title`, `soul` (the command's output, unchanged) and `modelSelection` (exact ids from the list: the default model of an engine the list shows as ready, not the cheapest one; it is only a default, since routing picks per run). Use `update` with `botId` for an existing bot.
 4. If the result is pending, end your turn. Never repeat the proposal.
 
 ## 6. Finish
-1. When the bots exist, get their ids from `list_bots`. Create the standing Fixes room with `create_room`: `name`, `member_bot_ids`, and the `bulletin` "One thread per item, nothing else here."
+1. When the bots exist, get their ids from `list_bots`. Create the project's standing Fixes room (for small work, one thread per item) with `create_room`: `name`, `member_bot_ids`, and the `bulletin` "One thread per item, nothing else here."
 2. Tell the owner what only they can do in Hattera: bind each bot to its role, and confirm the check commands on the project page (list them exactly) and try each one.
 3. Say what is ready and what still waits. Do not claim a step that has not been applied.
