@@ -40,7 +40,7 @@ function skillEntries() {
 
 function build(options = {}) {
   const root = path.resolve(options.root || REPO);
-  const vars = {FACTORY_ROOT: slash(root), PROJECTS_HOME: slash(path.resolve(options.projectsHome || path.join(root, '..', 'factory-projects')))};
+  const vars = {RELEASE: manifest.release, FACTORY_ROOT: slash(root), PROJECTS_HOME: slash(path.resolve(options.projectsHome || path.join(root, '..', 'factory-projects')))};
   const leadName = cleanName(options.leadName ?? manifest.defaults.names.lead, 'the lead name');
   const teamName = cleanName(options.teamName ?? manifest.defaults.teamName, 'the team name');
   const skills = skillEntries();

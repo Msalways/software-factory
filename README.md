@@ -19,7 +19,7 @@ Hattera does the running: it routes models, creates workspaces, runs the checks 
 | `shared/roles/` | builder, reviewer, debugger, tester, researcher, designer, docs, devops |
 | `skills/` | Eleven core skills, one per step of the work |
 | `shared/templates/` | The project profile and team map |
-| `tools/factory.cjs` | `check`, `init`, `soul`, `home`. No dependencies |
+| `tools/factory.cjs` | `check`, `init`, `setup`, `names`, `release`, `home`. No dependencies |
 | `docs/formats.md` | The format of every file above |
 | `archive/` | The 1.x and 2.x pack, kept for reference |
 

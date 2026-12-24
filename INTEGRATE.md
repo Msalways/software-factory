@@ -39,4 +39,4 @@ Send the lead a request. Small work becomes a thread in the project's Fixes room
 git pull && npm test
 node tools/build-hattera-package.cjs --lead-name "<name>"
 ```
-Then replace the lead's standing instructions with the new ones from the package, and switch on any new skill. Project homes are yours and are never overwritten; compare them with `shared/` when a release note says a playbook or role changed. Release notes: `CHANGELOG.md`.
+Then, in Hattera, replace the lead's standing instructions with the new ones from the package (`agents[0].soul`), and replace the text of every skill the release note names as changed; switch on any new skill. The lead's instructions carry the pack release, and the lead compares it with `node tools/factory.cjs release` before any setup, so a lead that was not updated says so instead of working from old instructions. The lead reads each skill from this folder at the moment it needs it, so the folder's copy is the one that counts. Project homes are yours and are never overwritten; compare them with `shared/` when a release note says a playbook or role changed. Release notes: `CHANGELOG.md`.

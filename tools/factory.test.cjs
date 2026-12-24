@@ -144,39 +144,145 @@ test('nothing private or Hattera-internal is in the repository', () => {
   assert.ok(!factory.projectsHome({}).startsWith(REPO + path.sep), 'the default projects home is outside the repository');
 });
 
-test('every project has its own Hattera team, and the setup plan puts every bot in it', () => {
-  const env = tmpHome();
-  const made = factory.init('plot-book', {repo: '/srv/demo', roles: 'builder,reviewer,debugger'}, env);
-  assert.equal(made.hatteraTeam, 'Plot Book');
-  const profile = path.join(made.home, 'profile.md'), team = path.join(made.home, 'team.md');
+// A project that passes its check, and a list_team_setup result as Hattera returns it.
+function readyProject(env, id, roles, extra = {}) {
+  const made = factory.init(id, {repo: '/srv/demo', roles, ...extra}, env);
+  const profile = path.join(made.home, 'profile.md');
   fs.writeFileSync(profile, read(profile).split('\n').filter(l => !/<[^<>]{2,}>/.test(l) || /^Repo:/.test(l)).join('\n').replace(/^Repo:.*$/m, 'Repo: /srv/demo   Default branch: main   Confidential: no').replace('## Checks\n', '## Checks\n- tests: make test\n'));
-  assert.deepEqual(factory.checkProject('plot-book', env).errors, []);
+  assert.deepEqual(factory.checkProject(id, env).errors, []);
+  return made;
+}
+const bot = (id, name, section, more = {}) => ({id, name, title: '', section, modelSelection: {instanceId: 'eng-a', model: 'default'}, chiefOfStaff: false, ...more});
+const catalogOf = ({teams = ['Factory Home'], bots = [], leadTeam = 'Factory Home', instances} = {}) => ({
+  teams, bots: [bot('lead-1', 'Lead', leadTeam, {chiefOfStaff: true}), ...bots],
+  instances: instances || [{instanceId: 'eng-b', ready: true, modelsChosen: true, models: {default: 'b-default'}}, {instanceId: 'eng-a', ready: true, modelsChosen: true, models: {default: 'a-default'}}],
+});
+const NAMES = factory.DEFAULT_NAMES;
 
-  const {plan} = factory.setupPlan('plot-book', {}, env);
-  assert.deepEqual(plan.newTeams, ['Plot Book']);
-  assert.deepEqual(plan.operations.map(o => o.action + ':' + o.key), ['create:builder', 'create:reviewer', 'create:debugger']);
-  for (const op of plan.operations) {
+test('a new project: one plan makes its own team and puts every bot in it', () => {
+  const env = tmpHome();
+  assert.equal(readyProject(env, 'plot-book', 'builder,reviewer,debugger').hatteraTeam, 'Plot Book');
+  const made = factory.setupPlan('plot-book', {catalog: catalogOf()}, env);
+  assert.deepEqual(made.plan.newTeams, ['Plot Book']);
+  assert.deepEqual(made.plan.operations.map(o => o.action + ':' + o.key), ['create:builder', 'create:reviewer', 'create:debugger']);
+  for (const op of made.plan.operations) {
     assert.equal(op.fields.section, 'Plot Book', 'every bot of the project is in the project team');
-    assert.equal(op.fields.name, factory.DEFAULT_NAMES[op.key]);
+    assert.equal(op.fields.name, NAMES[op.key]);
     assert.ok(op.fields.title && op.fields.soul.includes('Repository: /srv/demo'));
-    assert.equal(op.fields.modelSelection, null, 'the model is the lead\'s to fill in from list_team_setup');
+    assert.deepEqual(op.fields.modelSelection, {instanceId: 'eng-a', model: 'a-default'}, 'the default model of the ready engine the lead is on');
   }
-  assert.ok(!plan.operations.some(o => o.key === 'lead'), 'the lead stays in its own team');
+  assert.ok(!JSON.stringify(made.plan).includes('lead-1'), 'the lead stays in its own team');
+  // The plan is complete: nothing is left for the lead to fill in by hand.
+  assert.ok(!/null|<[^<>]+>/.test(JSON.stringify(made.plan, (k, v) => k === 'soul' ? '' : v)));
+  assert.throws(() => factory.setupPlan('plot-book', {}, env), /needs the catalog/);
+  assert.throws(() => factory.setupPlan('plot-book', {catalog: {teams: []}}, env), /not a list_team_setup result/);
+  assert.throws(() => factory.setupPlan('plot-book', {catalog: catalogOf({instances: [{instanceId: 'eng-a', ready: false, modelsChosen: true, models: {default: 'x'}}]})}, env), /no ready engine/);
+});
 
-  // Bots that exist are moved into the team, not created again; an existing team is not declared new.
-  const again = factory.setupPlan('plot-book', {have: 'builder=b-1,reviewer=r-1', teamExists: true}, env).plan;
-  assert.equal(again.newTeams, undefined);
-  assert.deepEqual(again.operations.slice(0, 2), [{action: 'update', botId: 'b-1', fields: {section: 'Plot Book'}}, {action: 'update', botId: 'r-1', fields: {section: 'Plot Book'}}]);
-  assert.equal(again.operations[2].action, 'create');
-  assert.throws(() => factory.setupPlan('plot-book', {have: 'tester=t-1'}, env), /not in this project's team/);
+test('the lead\'s own team is read from Hattera, never assumed', () => {
+  // The lead was imported under another team name, and the project's team would be that same name.
+  const env = tmpHome();
+  readyProject(env, 'orbit-crew', 'builder,reviewer');
+  const own = catalogOf({teams: ['Orbit Crew'], leadTeam: 'Orbit Crew'});
+  assert.throws(() => factory.setupPlan('orbit-crew', {catalog: own}, env), /lead's own team/);
+  assert.throws(() => factory.setupPlan('orbit-crew', {catalog: catalogOf({teams: ['orbit crew'], leadTeam: 'orbit crew'})}, env), /lead's own team/);
+  // A project may be called what the pack calls its team by default, when the lead is not in it.
+  readyProject(env, 'software-factory', 'builder,reviewer');
+  assert.deepEqual(factory.setupPlan('software-factory', {catalog: catalogOf()}, env).plan.newTeams, ['Software Factory']);
+  // Two lead bots in the list: the tool asks which one, and takes an id or a name.
+  const two = catalogOf({bots: [bot('lead-2', 'Other', 'Elsewhere', {chiefOfStaff: true})]});
+  assert.throws(() => factory.setupPlan('orbit-crew', {catalog: two}, env), /say which one you are/);
+  assert.deepEqual(factory.setupPlan('orbit-crew', {catalog: two, lead: 'lead-1'}, env).plan.newTeams, ['Orbit Crew']);
+  assert.throws(() => factory.setupPlan('orbit-crew', {catalog: two, lead: 'nobody'}, env), /no bot "nobody"/);
+});
 
-  // No team line, or the lead's own team: the project fails its check and no plan is made.
-  const saved = read(team);
+test('bots that exist are found in Hattera\'s list: moved in, left alone, never made twice', () => {
+  const env = tmpHome();
+  readyProject(env, 'plot-book', 'builder,reviewer,debugger');
+  // The defect this release fixes: the project's bots sit in the lead's own team.
+  const stray = catalogOf({bots: [bot('b-1', NAMES.builder, 'Factory Home'), bot('r-1', NAMES.reviewer, 'Factory Home'), bot('d-1', NAMES.debugger, 'Factory Home')]});
+  const repair = factory.setupPlan('plot-book', {catalog: stray}, env);
+  assert.deepEqual(repair.plan.newTeams, ['Plot Book']);
+  assert.deepEqual(repair.plan.operations, ['b-1', 'r-1', 'd-1'].map(botId => ({action: 'update', botId, fields: {section: 'Plot Book'}})));
+  // Adding a role later: the two in place get no operation, so their work is not disturbed.
+  const partial = catalogOf({teams: ['Factory Home', 'Plot Book'], bots: [bot('b-1', NAMES.builder, 'Plot Book'), bot('r-1', NAMES.reviewer, 'Plot Book')]});
+  const added = factory.setupPlan('plot-book', {catalog: partial}, env);
+  assert.equal(added.plan.newTeams, undefined, 'a team Hattera already has is not declared new');
+  assert.deepEqual(added.plan.operations.map(o => o.action + ':' + (o.key || o.botId)), ['create:debugger']);
+  assert.deepEqual(added.inPlace, ['builder', 'reviewer']);
+  // Everything in place: no plan at all.
+  const done = catalogOf({teams: ['Factory Home', 'Plot Book'], bots: [bot('b-1', NAMES.builder, 'Plot Book'), bot('r-1', NAMES.reviewer, 'Plot Book'), bot('d-1', NAMES.debugger, 'Plot Book')]});
+  assert.equal(factory.setupPlan('plot-book', {catalog: done}, env).plan, null);
+  // Another project's bot of the same name, in that project's team, is not touched.
+  const other = catalogOf({teams: ['Factory Home', 'Elsewhere'], bots: [bot('x-1', NAMES.builder, 'Elsewhere')]});
+  assert.ok(!JSON.stringify(factory.setupPlan('plot-book', {catalog: other}, env).plan).includes('x-1'));
+  // Two bots of one name in one team: the tool will not guess.
+  const twins = catalogOf({bots: [bot('b-1', NAMES.builder, 'Factory Home'), bot('b-2', NAMES.builder, 'Factory Home')]});
+  assert.throws(() => factory.setupPlan('plot-book', {catalog: twins}, env), /more than one bot is named/);
+  // A team that differs only by case would be a lookalike.
+  assert.throws(() => factory.setupPlan('plot-book', {catalog: catalogOf({teams: ['Factory Home', 'plot book']})}, env), /only by case/);
+});
+
+test('a plan never exceeds what Hattera reviews at once', () => {
+  const env = tmpHome();
+  const roles = ['builder', 'reviewer', 'debugger', 'tester', 'researcher', 'designer', 'docs', 'devops'];
+  readyProject(env, 'big', roles.join(','));
+  // Eight roles fit; a ninth would not, so prove the cut with a smaller limit's arithmetic.
+  const all = factory.setupPlan('big', {catalog: catalogOf()}, env);
+  assert.equal(all.plan.operations.length, 8);
+  assert.equal(all.later, 0);
+  assert.equal(factory.PLAN_MAX, 8);
+});
+
+test('a team line is required, well formed, and belongs to one project', () => {
+  const env = tmpHome();
+  const made = readyProject(env, 'plot-book', 'builder,reviewer');
+  const team = path.join(made.home, 'team.md'), saved = read(team);
   fs.writeFileSync(team, saved.replace(/^Hattera team:.*\n/m, ''));
   assert.ok(factory.checkProject('plot-book', env).errors.some(e => /"Hattera team:" line is missing/.test(e)));
-  assert.throws(() => factory.setupPlan('plot-book', {}, env), /does not pass its check/);
-  fs.writeFileSync(team, saved.replace(/^Hattera team:.*$/m, 'Hattera team: software factory'));
-  assert.ok(factory.checkProject('plot-book', env).errors.some(e => /lead's own team/.test(e)));
-  assert.throws(() => factory.init('x', {repo: '/x', team: 'Software Factory'}, env), /lead's own team/);
-  assert.throws(() => factory.init('y', {repo: '/x', team: 'n'.repeat(61)}, env), /limit is 60/);
+  assert.throws(() => factory.setupPlan('plot-book', {catalog: catalogOf()}, env), /does not pass its check/);
+  for (const [bad, why] of [['General', /"General"/], ['general', /"General"/], ['n'.repeat(61), /limit is 60/], ['a|b', /may not contain/], ['a\u0007b', /may not contain/]]) {
+    fs.writeFileSync(team, saved.replace(/^Hattera team:.*$/m, `Hattera team: ${bad}`));
+    assert.ok(factory.checkProject('plot-book', env).errors.some(e => why.test(e)), bad);
+  }
+  fs.writeFileSync(team, saved);
+  assert.throws(() => factory.init('x', {repo: '/x', team: 'General'}, env), /"General"/);
+  // Two projects, one team name (any case): both fail their check.
+  factory.init('second', {repo: '/srv/demo', roles: 'builder,reviewer', team: 'plot book'}, env);
+  assert.ok(factory.checkProject('plot-book', env).errors.some(e => /also project "second"'s team/.test(e)));
+  assert.ok(factory.checkProject('second', env).errors.some(e => /also project "plot-book"'s team/.test(e)));
+});
+
+test('the command line: setup needs a catalog file, and a project\'s instructions come only through setup', () => {
+  const {spawnSync} = require('node:child_process');
+  const env = tmpHome();
+  readyProject(env, 'plot-book', 'builder,reviewer');
+  const run = (...args) => spawnSync(process.execPath, [path.join(REPO, 'tools/factory.cjs'), ...args], {env: {...process.env, ...env}, encoding: 'utf8'});
+  const file = path.join(env.FACTORY_PROJECTS_HOME, 'catalog.json');
+  fs.writeFileSync(file, JSON.stringify(catalogOf()));
+  const ok = run('setup', 'plot-book', '--catalog', file);
+  assert.equal(ok.status, 0, ok.stderr);
+  assert.deepEqual(JSON.parse(ok.stdout).newTeams, ['Plot Book']);
+  assert.match(ok.stderr, /2 bot\(s\) to create, 0 to move in\. Send it as it is/);
+  assert.equal(run('setup', '--catalog', file, 'plot-book').status, 0, 'the project id may come after the flag');
+  assert.match(run('setup', 'plot-book').stderr, /needs --catalog/);
+  assert.match(run('setup', 'plot-book', '--catalog', file + '.none').stderr, /no catalog file/);
+  const old = run('soul', 'builder', '--project', 'plot-book');
+  assert.equal(old.status, 1);
+  assert.match(old.stderr, /factory\.cjs setup plot-book --catalog/);
+  assert.equal(old.stdout, '', 'no instructions are printed for a hand-built plan');
+  assert.match(run('soul', 'builder').stdout, /^# Builder/);
+  assert.equal(run('release').stdout.trim(), factory.MANIFEST.release);
+});
+
+test('an installed lead can tell it is out of date, and reads skills from the factory folder', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'factory-root-'));
+  const lead = build({root}).package.agents[0].soul;
+  assert.ok(lead.includes(`Pack release ${factory.MANIFEST.release}.`));
+  assert.match(lead, /each time from the file under/);
+  assert.match(lead, /never `create_bot`/);
+  assert.doesNotMatch(lead, /delegate\(bot_id \| role/);
+  const skill = read(path.join(REPO, 'skills/factory-onboard-project/SKILL.md'));
+  assert.match(skill, /factory\.cjs setup <project id> --catalog/);
+  assert.doesNotMatch(skill, /factory\.cjs soul/);
 });

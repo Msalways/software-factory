@@ -7,9 +7,11 @@
 //                                [--names role=Name,role=Name]   the owner's names; other roles get the default
 //   node tools/factory.cjs names                     print the default name for each role
 //                                [--team "Team name"]            the project's own Hattera team; default: the id as a title
-//   node tools/factory.cjs soul <role> [--project <project id>]   print a bot's standing instructions
-//   node tools/factory.cjs setup <project id> [--have role=botId,...] [--team-exists]
-//                                print the one propose_team_setup plan for the project's own team
+//   node tools/factory.cjs soul <role>               print a role's standing instructions, without a project
+//   node tools/factory.cjs setup <project id> --catalog <file> [--lead <bot id or name>]
+//                                print the one propose_team_setup plan for the project's own team. The
+//                                catalog is the JSON result of Hattera's list_team_setup, saved to a file
+//   node tools/factory.cjs release                   print this pack's release
 // File formats: docs/formats.md.
 const fs = require('node:fs');
 const path = require('node:path');
@@ -33,18 +35,22 @@ const TEAM_NAME_MAX = 60;
 const read = f => fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
 const exists = f => fs.existsSync(f);
 const list = (dir, ext) => exists(dir) ? fs.readdirSync(dir).filter(n => n.endsWith(ext)).sort() : [];
-const MANIFEST_DEFAULTS = JSON.parse(fs.readFileSync(path.join(ROOT, 'pack', 'manifest.json'), 'utf8')).defaults;
-const DEFAULT_NAMES = MANIFEST_DEFAULTS.names;
+const MANIFEST = JSON.parse(fs.readFileSync(path.join(ROOT, 'pack', 'manifest.json'), 'utf8'));
+const DEFAULT_NAMES = MANIFEST.defaults.names;
+// Hattera reviews at most this many bots in one setup plan.
+const PLAN_MAX = 8;
 /** A project's team name when the owner gave none: the id as a title ("plotbook-bench" -> "Plotbook Bench"). */
 const teamNameFor = id => id.split('-').filter(Boolean).map(w => w[0].toUpperCase() + w.slice(1)).join(' ');
-/** Why a project team name cannot be used, or null. A project never shares the lead's own team. */
+/** Why a project team name cannot be used, or null. Whether it is the lead's own team is checked
+ *  in setupPlan, against the team the lead is really in. */
 function teamNameProblem(name) {
   if (!name) return 'is missing';
   if (name.length > TEAM_NAME_MAX) return `is ${name.length} characters; the limit is ${TEAM_NAME_MAX}`;
-  if (/[|<>\n]/.test(name)) return 'may not contain |, < or >';
-  if (name.toLowerCase() === String(MANIFEST_DEFAULTS.teamName).toLowerCase()) return `is the lead's own team; a project has a team of its own`;
+  if (/[|<>]/.test(name) || /[\u0000-\u001f\u007f]/.test(name)) return 'may not contain |, < or > or a control character';
+  if (name.toLowerCase() === 'general') return 'is "General", which Hattera uses for bots without a team';
   return null;
 }
+const sameTeam = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
 const csv = s => String(s || '').split(',').map(x => x.trim()).filter(Boolean);
 
 function projectsHome(env = process.env) {
@@ -336,6 +342,11 @@ function checkProject(id, env = process.env) {
     if (!row) errors.push(`team.md has no row for role "${r}"`);
     else if (!row.bot || row.bot.startsWith('<')) errors.push(`team.md: the ${r} bot has no name yet. Use the owner's name for it, or the default (node tools/factory.cjs names).`);
   }
+  if (team.hatteraTeam) for (const other of fs.readdirSync(projectsHome(env)).sort()) {
+    const file = path.join(projectsHome(env), other, 'team.md');
+    if (other === id || !exists(file)) continue;
+    if (sameTeam(parseTeam(read(file)).hatteraTeam, team.hatteraTeam)) errors.push(`team.md: the Hattera team "${team.hatteraTeam}" is also project "${other}"'s team. Every project has a team of its own`);
+  }
   const names = team.rows.map(r => r.bot.toLowerCase()).filter(n => n && !n.startsWith('<'));
   for (const dup of new Set(names.filter((n, i) => names.indexOf(n) !== i))) errors.push(`team.md: the name "${dup}" is used for two bots`);
   read(path.join(home, 'profile.md')).split('\n').forEach((line, i) => { if (/<[^<>\n]{2,}>/.test(line)) errors.push(`profile.md line ${i + 1} still has a placeholder: ${line.trim()}`); });
@@ -406,38 +417,68 @@ function soul(role, opts = {}, env = process.env) {
   return out.join('\n\n') + '\n';
 }
 
+/** Reads Hattera's list_team_setup result: {teams, bots: [{id, name, title, section, chiefOfStaff}], instances}. */
+function readCatalog(catalog) {
+  const c = typeof catalog === 'string' ? JSON.parse(catalog) : catalog;
+  if (!c || !Array.isArray(c.teams) || !Array.isArray(c.bots) || !Array.isArray(c.instances)) throw Error('the catalog is not a list_team_setup result: it needs "teams", "bots" and "instances"');
+  return c;
+}
+
 /** The one propose_team_setup plan for a project: its own team, and every bot of the project in it.
- *  The lead adds a modelSelection to each create and sends the plan unchanged. `have` maps a role to
- *  the id of a bot that already exists; such a bot is moved into the team instead of created. */
+ *  Everything Hattera-side comes from the catalog (the list_team_setup result), nothing from flags or
+ *  memory: the team the lead is really in, whether the project's team exists, which of the project's
+ *  bots exist and where, and the default model. The lead sends the plan unchanged.
+ *  Returns plan: null when every bot of the project is already in its team. */
 function setupPlan(id, opts = {}, env = process.env) {
   const project = checkProject(id, env);
   if (project.errors.length) throw Error(`project "${id}" does not pass its check; fix it first:\n${project.errors.map(e => `- ${e}`).join('\n')}`);
   const team = project.team.hatteraTeam, roles = project.profile.team.filter(r => r !== 'lead');
   if (!roles.length) throw Error(`project "${id}" has no role besides the lead, so there is no team to set up`);
-  const have = {};
-  for (const pair of csv(opts.have)) {
-    const at = pair.indexOf('='), role = pair.slice(0, at).trim(), botId = pair.slice(at + 1).trim();
-    if (at < 1 || !botId) throw Error(`--have entry not understood: "${pair}" (write role=botId)`);
-    if (!roles.includes(role)) throw Error(`--have names role "${role}", which is not in this project's team (${roles.join(', ')})`);
-    have[role] = botId;
-  }
-  const operations = roles.map(role => {
-    if (have[role]) return {action: 'update', botId: have[role], fields: {section: team}};
+  if (opts.catalog === undefined) throw Error('setup needs the catalog: save the JSON result of list_team_setup to a file and pass --catalog <file>');
+  const catalog = readCatalog(opts.catalog);
+
+  // The lead, and the team it is really in.
+  const chiefs = catalog.bots.filter(b => b.chiefOfStaff);
+  const lead = opts.lead ? catalog.bots.find(b => b.id === opts.lead || sameTeam(b.name, opts.lead)) : chiefs.length === 1 ? chiefs[0] : null;
+  if (!lead) throw Error(opts.lead ? `the catalog has no bot "${opts.lead}"` : `the catalog lists ${chiefs.length} lead bots; say which one you are with --lead <your bot id>`);
+  if (sameTeam(lead.section, team)) throw Error(`"${team}" is the lead's own team. A project has a team of its own: change the "Hattera team:" line in ${id}'s team.md`);
+
+  // The project's team: new, or already there under exactly this name.
+  const exact = catalog.teams.includes(team), lookalike = catalog.teams.find(t => t !== team && sameTeam(t, team));
+  if (lookalike) throw Error(`a team named "${lookalike}" exists, which differs from "${team}" only by case. Use that exact name in ${id}'s team.md, or another name`);
+
+  // Each role's bot: in the team already (nothing to do), in the lead's team by mistake (move it), or new.
+  const defaultModel = () => {
+    const usable = catalog.instances.filter(i => i.ready && i.modelsChosen !== false && i.models && i.models.default);
+    const pick = usable.find(i => i.instanceId === lead.modelSelection?.instanceId) || usable[0];
+    if (!pick) throw Error('the catalog shows no ready engine with a model chosen, so a new bot has no model. Ask the owner to sign in to an engine and choose a model');
+    return {instanceId: pick.instanceId, model: pick.models.default};
+  };
+  const operations = [], inPlace = [];
+  for (const role of roles) {
     const name = project.team.rows.find(r => r.role === role).bot;
-    return {action: 'create', key: role, fields: {name, title: project.roles[role].meta.title, soul: soul(role, {project: id}, env), section: team, modelSelection: null}};
-  });
+    const named = catalog.bots.filter(b => b.id !== lead.id && sameTeam(b.name, name));
+    const here = named.filter(b => exact && b.section === team), stray = named.filter(b => sameTeam(b.section, lead.section));
+    if (here.length > 1 || (!here.length && stray.length > 1)) throw Error(`more than one bot is named "${name}" in team "${here.length > 1 ? team : lead.section}"; rename or remove one before setup`);
+    if (here.length) inPlace.push(role);
+    else if (stray.length) operations.push({action: 'update', botId: stray[0].id, fields: {section: team}});
+    else operations.push({action: 'create', key: role, fields: {name, title: project.roles[role].meta.title, soul: soul(role, {project: id}, env), section: team, modelSelection: defaultModel()}});
+  }
+  if (!operations.length) return {plan: null, team, creates: 0, moves: 0, later: 0, inPlace};
+  const now = operations.slice(0, PLAN_MAX);
   const plan = {reason: `Set up the ${team} team for project ${id}: ${roles.join(', ')}.`};
-  if (!opts.teamExists) plan.newTeams = [team];
-  plan.operations = operations;
-  return {plan, team, creates: operations.filter(o => o.action === 'create').length, moves: operations.filter(o => o.action === 'update').length};
+  if (!exact) plan.newTeams = [team];
+  plan.operations = now;
+  return {plan, team, creates: now.filter(o => o.action === 'create').length, moves: now.filter(o => o.action === 'update').length, later: operations.length - now.length, inPlace};
 }
 
-module.exports = {ROOT, setupPlan, teamNameFor, NAME_PLACEHOLDER, DEFAULT_NAMES, projectsHome, parseRole, parsePlaybook, parseProfile, parseTeam, checkLibrary, checkProject, init, soul, skillNames};
+module.exports = {ROOT, MANIFEST, PLAN_MAX, setupPlan, teamNameFor, NAME_PLACEHOLDER, DEFAULT_NAMES, projectsHome, parseRole, parsePlaybook, parseProfile, parseTeam, checkLibrary, checkProject, init, soul, skillNames};
 
 if (require.main === module) {
   const [command, ...rest] = process.argv.slice(2);
+  const BOOLEAN = ['--confidential'];
   const flag = name => { const i = rest.indexOf(`--${name}`); return i >= 0 ? rest[i + 1] : undefined; };
-  const positional = rest.filter((a, i) => !a.startsWith('--') && !(rest[i - 1] || '').startsWith('--'));
+  const positional = rest.filter((a, i) => !a.startsWith('--') && !((rest[i - 1] || '').startsWith('--') && !BOOLEAN.includes(rest[i - 1])));
   try {
     if (command === 'home') console.log(projectsHome());
     else if (command === 'names') console.log(Object.entries(DEFAULT_NAMES).map(([r, n]) => `${r}: ${n}`).join('\n'));
@@ -448,12 +489,20 @@ if (require.main === module) {
     } else if (command === 'init') {
       const made = init(positional[0], {repo: flag('repo'), playbooks: flag('playbooks'), roles: flag('roles'), branch: flag('branch'), names: flag('names'), team: flag('team'), confidential: rest.includes('--confidential')});
       console.log(`Created ${made.home}\n  playbooks: ${made.playbooks.join(', ')}\n  Hattera team: ${made.hatteraTeam}\n  team: ${made.team.map(r => `${r} = ${made.names[r]}`).join(', ')}\nNext: edit profile.md, then run: node tools/factory.cjs check ${positional[0]}`);
-    } else if (command === 'soul') process.stdout.write(soul(positional[0], {project: flag('project')}));
+    } else if (command === 'soul') {
+      // A project's bots get their instructions through `setup`, which also puts them in the project's team.
+      if (flag('project')) throw Error(`a project's bots are set up with one plan: node tools/factory.cjs setup ${flag('project')} --catalog <file with the list_team_setup result>. It holds every bot's instructions and puts each bot in the project's own team.`);
+      process.stdout.write(soul(positional[0]));
+    } else if (command === 'release') console.log(MANIFEST.release);
     else if (command === 'setup') {
-      const made = setupPlan(positional[0], {have: flag('have'), teamExists: rest.includes('--team-exists')});
+      const file = flag('catalog');
+      if (!file) throw Error('setup needs --catalog <file>: save the JSON result of list_team_setup to a file first');
+      if (!exists(file)) throw Error(`no catalog file at ${file}`);
+      const made = setupPlan(positional[0], {catalog: read(file), lead: flag('lead')});
+      if (!made.plan) { console.error(`Nothing to set up: every bot of this project is already in team "${made.team}".`); return; }
       process.stdout.write(JSON.stringify(made.plan, null, 2) + '\n');
-      console.error(`Plan for team "${made.team}": ${made.creates} bot(s) to create, ${made.moves} to move in.${made.creates ? ' Replace every "modelSelection": null with exact ids from list_team_setup.' : ''} Send the plan as it is with propose_team_setup.`);
+      console.error(`Plan for team "${made.team}": ${made.creates} bot(s) to create, ${made.moves} to move in${made.inPlace.length ? `, ${made.inPlace.length} already there` : ''}. Send it as it is with propose_team_setup.${made.later ? ` Hattera takes ${PLAN_MAX} bots per plan: when this one is applied, call list_team_setup again and run setup again for the other ${made.later}.` : ''}`);
     }
-    else { console.error('Usage: factory.cjs home | names | check [project id] | init <project id> --repo <path> [--playbooks a,b] [--roles a,b] [--names role=Name,...] [--team "Team name"] [--branch main] | soul <role> [--project <project id>] | setup <project id> [--have role=botId,...] [--team-exists]'); process.exit(2); }
+    else { console.error('Usage: factory.cjs home | names | check [project id] | init <project id> --repo <path> [--playbooks a,b] [--roles a,b] [--names role=Name,...] [--team "Team name"] [--branch main] | soul <role> | setup <project id> --catalog <file> [--lead <bot id or name>] | release'); process.exit(2); }
   } catch (e) { console.error(e.message); process.exit(1); }
 }
