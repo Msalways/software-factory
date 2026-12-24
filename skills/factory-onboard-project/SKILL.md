@@ -55,5 +55,5 @@ Every project has its own team in Hattera, named in its `team.md`. You stay in y
 ## 6. Finish
 1. When the bots exist, get their ids from `list_bots`. Create the project's standing Fixes room (for small work, one thread per item) with `create_room`: `name`, `member_bot_ids`, and the `bulletin` "One thread per item, nothing else here." Hattera keeps a room you create in your own team, and you can manage it only while it stays there: tell the owner, and name the room after the project.
 2. Tell the owner what only they can do in Hattera: bind each bot to its role, and confirm the check commands on the project page (list them exactly) and try each one.
-3. Run the ready gate (skill factory-write-brief, "Before the first delegate") and show the owner its report: the models and prices each role would run on, and everything that is missing. That report, not your own summary, says whether the project can take work.
+3. Run the whole ready gate (skill factory-write-brief, "The ready gate") and show the owner its report: the models and prices you and each role would run on, and everything that is missing. That report, not your own summary, says whether the project can take work.
 4. Say what is ready and what still waits. Do not claim a step that has not been applied.
