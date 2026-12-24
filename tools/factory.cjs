@@ -4,6 +4,8 @@
 //   node tools/factory.cjs check                     validate the shared library (roles, playbooks, skills)
 //   node tools/factory.cjs check <project id>        validate one project's profile, team map, playbooks and roles
 //   node tools/factory.cjs init <project id> --repo <path or URL> [--playbooks a,b] [--roles a,b] [--branch main]
+//                                [--names role=Name,role=Name]   the owner's names; other roles get the default
+//   node tools/factory.cjs names                     print the default name for each role
 //   node tools/factory.cjs soul <role> [--project <project id>]   print a bot's standing instructions
 // File formats: docs/formats.md.
 const fs = require('node:fs');
@@ -19,13 +21,14 @@ const ROOMS = ['feature', 'fixes', 'own'];
 const STOP_AT = ['root-cause', 'plan', 'code', 'pr'];
 const GATES = ['ask', 'tell', 'skip'];
 const LEVELS = ['suggest', 'start', 'full'];
-const NAME_PLACEHOLDER = '<name the owner chose>';
+const NAME_PLACEHOLDER = "<the owner's name, or the default>";
 const DEFAULT_PLAYBOOKS = ['feature', 'small-change', 'bugfix'];
 const DEFAULT_ROLES = ['builder', 'reviewer'];
 
 const read = f => fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
 const exists = f => fs.existsSync(f);
 const list = (dir, ext) => exists(dir) ? fs.readdirSync(dir).filter(n => n.endsWith(ext)).sort() : [];
+const DEFAULT_NAMES = JSON.parse(fs.readFileSync(path.join(ROOT, 'pack', 'manifest.json'), 'utf8')).defaults.names;
 const csv = s => String(s || '').split(',').map(x => x.trim()).filter(Boolean);
 
 function projectsHome(env = process.env) {
@@ -312,7 +315,7 @@ function checkProject(id, env = process.env) {
   for (const r of profile.team) {
     const row = team.rows.find(x => x.role === r);
     if (!row) errors.push(`team.md has no row for role "${r}"`);
-    else if (!row.bot || row.bot.startsWith('<')) errors.push(`team.md: the ${r} bot has no name yet. Ask the owner what to call it.`);
+    else if (!row.bot || row.bot.startsWith('<')) errors.push(`team.md: the ${r} bot has no name yet. Use the owner's name for it, or the default (node tools/factory.cjs names).`);
   }
   const names = team.rows.map(r => r.bot.toLowerCase()).filter(n => n && !n.startsWith('<'));
   for (const dup of new Set(names.filter((n, i) => names.indexOf(n) !== i))) errors.push(`team.md: the name "${dup}" is used for two bots`);
@@ -340,15 +343,23 @@ function init(id, opts, env = process.env) {
   for (const p of playbooks) fs.copyFileSync(path.join(ROOT, 'shared', 'playbooks', `${p}.md`), path.join(home, 'playbooks', `${p}.md`));
   for (const r of roles) fs.copyFileSync(path.join(ROOT, 'shared', 'roles', `${r}.md`), path.join(home, 'roles', `${r}.md`));
   const team = ['lead', ...roles];
+  const chosen = {};
+  for (const pair of csv(opts.names)) {
+    const at = pair.indexOf('='), role = pair.slice(0, at).trim(), name = pair.slice(at + 1).replace(/\s+/g, ' ').trim();
+    if (at < 1 || !name || /[|<>]/.test(name)) throw Error(`--names entry not understood: "${pair}" (write role=Name)`);
+    if (!team.includes(role)) throw Error(`--names gives a name for "${role}", which is not in this team (${team.join(', ')})`);
+    chosen[role] = name;
+  }
+  const names = Object.fromEntries(team.map(r => [r, chosen[r] || DEFAULT_NAMES[r] || NAME_PLACEHOLDER]));
   const profile = read(path.join(ROOT, 'shared', 'templates', 'profile.md'))
     .replace(/^# Pipeline: .*$/m, `# Pipeline: ${id}`)
     .replace(/^Repo:.*$/m, `Repo: ${opts.repo}   Default branch: ${opts.branch || 'main'}   Confidential: ${opts.confidential ? 'yes' : 'no'}`)
     .replace(/(^## Playbooks\n)[^\n]*/m, `$1${playbooks.join(', ')}`)
     .replace(/(^## Team\n)[^\n]*/m, `$1${team.join(', ')}`);
   fs.writeFileSync(path.join(home, 'profile.md'), profile);
-  const rows = team.map(r => `| ${r} | ${NAME_PLACEHOLDER} | |`).join('\n');
+  const rows = team.map(r => `| ${r} | ${names[r]} | |`).join('\n');
   fs.writeFileSync(path.join(home, 'team.md'), `# Team: ${id}\n\n| Role | Bot | Works with |\n|---|---|---|\n${rows}\n`);
-  return {home, playbooks, team};
+  return {home, playbooks, team, names};
 }
 
 function soul(role, opts = {}, env = process.env) {
@@ -373,7 +384,7 @@ function soul(role, opts = {}, env = process.env) {
   return out.join('\n\n') + '\n';
 }
 
-module.exports = {ROOT, NAME_PLACEHOLDER, projectsHome, parseRole, parsePlaybook, parseProfile, parseTeam, checkLibrary, checkProject, init, soul, skillNames};
+module.exports = {ROOT, NAME_PLACEHOLDER, DEFAULT_NAMES, projectsHome, parseRole, parsePlaybook, parseProfile, parseTeam, checkLibrary, checkProject, init, soul, skillNames};
 
 if (require.main === module) {
   const [command, ...rest] = process.argv.slice(2);
@@ -381,14 +392,15 @@ if (require.main === module) {
   const positional = rest.filter((a, i) => !a.startsWith('--') && !(rest[i - 1] || '').startsWith('--'));
   try {
     if (command === 'home') console.log(projectsHome());
+    else if (command === 'names') console.log(Object.entries(DEFAULT_NAMES).map(([r, n]) => `${r}: ${n}`).join('\n'));
     else if (command === 'check') {
       const result = positional[0] ? checkProject(positional[0]) : checkLibrary();
       if (result.errors.length) { console.error(result.errors.map(e => `- ${e}`).join('\n')); console.error(`\n${result.errors.length} problem(s).`); process.exit(1); }
       console.log(positional[0] ? `OK: project ${positional[0]} at ${result.home}` : `OK: ${Object.keys(result.roles).length} roles, ${Object.keys(result.playbooks).length} playbooks, ${result.skills.length} skills`);
     } else if (command === 'init') {
-      const made = init(positional[0], {repo: flag('repo'), playbooks: flag('playbooks'), roles: flag('roles'), branch: flag('branch'), confidential: rest.includes('--confidential')});
-      console.log(`Created ${made.home}\n  playbooks: ${made.playbooks.join(', ')}\n  team: ${made.team.join(', ')}\nNext: edit profile.md, write the names the owner chose into team.md, then run: node tools/factory.cjs check ${positional[0]}`);
+      const made = init(positional[0], {repo: flag('repo'), playbooks: flag('playbooks'), roles: flag('roles'), branch: flag('branch'), names: flag('names'), confidential: rest.includes('--confidential')});
+      console.log(`Created ${made.home}\n  playbooks: ${made.playbooks.join(', ')}\n  team: ${made.team.map(r => `${r} = ${made.names[r]}`).join(', ')}\nNext: edit profile.md, then run: node tools/factory.cjs check ${positional[0]}`);
     } else if (command === 'soul') process.stdout.write(soul(positional[0], {project: flag('project')}));
-    else { console.error('Usage: factory.cjs home | check [project id] | init <project id> --repo <path> [--playbooks a,b] [--roles a,b] [--branch main] | soul <role> [--project <project id>]'); process.exit(2); }
+    else { console.error('Usage: factory.cjs home | names | check [project id] | init <project id> --repo <path> [--playbooks a,b] [--roles a,b] [--names role=Name,...] [--branch main] | soul <role> [--project <project id>]'); process.exit(2); }
   } catch (e) { console.error(e.message); process.exit(1); }
 }

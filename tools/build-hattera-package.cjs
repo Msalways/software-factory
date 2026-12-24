@@ -6,7 +6,7 @@
 // Usage:
 //   node tools/build-hattera-package.cjs [--lead-name <name>] [--team-name <name>] [--root <factory root>]
 //                                        [--projects-home <dir>] [--out <file>] [--hattera <Hattera source dir>]
-//   --lead-name      what the lead bot is called (you can rename it in Hattera at any time)
+//   --lead-name      what the lead bot is called (default: the factory's name for it; rename it in Hattera at any time)
 //   --team-name      the team the lead is put in
 //   --projects-home  where each project's private files live (default: factory-projects next to the root)
 //   --hattera        validate with Hattera's own parser (shared/package-format.ts; needs Node 22.6+)
@@ -41,7 +41,7 @@ function skillEntries() {
 function build(options = {}) {
   const root = path.resolve(options.root || REPO);
   const vars = {FACTORY_ROOT: slash(root), PROJECTS_HOME: slash(path.resolve(options.projectsHome || path.join(root, '..', 'factory-projects')))};
-  const leadName = cleanName(options.leadName ?? manifest.defaults.leadName, 'the lead name');
+  const leadName = cleanName(options.leadName ?? manifest.defaults.names.lead, 'the lead name');
   const teamName = cleanName(options.teamName ?? manifest.defaults.teamName, 'the team name');
   const skills = skillEntries();
   const have = new Set(skills.map(s => s.name));
@@ -82,7 +82,7 @@ if (require.main === module) (async () => {
     fs.mkdirSync(path.dirname(out), {recursive: true});
     fs.writeFileSync(out, JSON.stringify(doc, null, 2) + '\n');
     const lead = doc.package.agents[0];
-    console.log(`wrote ${out}\n  team: ${doc.package.team.name}\n  lead: ${lead.name}${val('--lead-name') ? '' : ' (default; pass --lead-name to choose, or rename it in Hattera)'}\n  skills: ${doc.package.skills.entries.map(s => s.name).join(', ')}`);
+    console.log(`wrote ${out}\n  team: ${doc.package.team.name}\n  lead: ${lead.name}${val('--lead-name') ? '' : ' (the default name; pass --lead-name to choose your own, or rename it in Hattera)'}\n  skills: ${doc.package.skills.entries.map(s => s.name).join(', ')}`);
     const hattera = val('--hattera');
     if (hattera) {
       const v = await validate(doc, path.resolve(hattera));

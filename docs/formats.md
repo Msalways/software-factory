@@ -3,7 +3,7 @@
 Every file the factory reads has one of the formats below. `node tools/factory.cjs check` validates them, so a broken file fails loudly instead of confusing a bot.
 
 Rules for all files a bot reads:
-- **No bot names.** Files name roles (`builder`, `reviewer`), never a bot. The owner chooses every bot's name at setup, and the names live only in the project's `team.md`.
+- **No bot names.** Files name roles (`builder`, `reviewer`), never a bot. At setup the owner gives their own names or takes the factory's defaults, and the names live only in the project's `team.md`. The defaults are in `pack/manifest.json` (`defaults.names`), the one place a name may appear.
 - **No model, engine or vendor names.** Hattera's router picks the model for each run.
 - **No tracker or tool brand names** in the shared library. A project's own copies may name the project's tools.
 - Short, plain sentences. A file is read by a mid-tier model on every use.
@@ -163,15 +163,15 @@ lead, builder, reviewer
 
 | Role | Bot | Works with |
 |---|---|---|
-| lead | <name the owner chose> | |
-| builder | <name the owner chose> | reviewer |
-| reviewer | <name the owner chose> | |
+| lead | <the owner's name, or the default> | |
+| builder | <the owner's name, or the default> | reviewer |
+| reviewer | <the owner's name, or the default> | |
 
 Pairs:
 - reviewer checks builder
 ```
 
-- One row per role in the profile's team. `Bot` is the name the owner chose; it is never filled in by the factory or guessed by the lead.
+- One row per role in the profile's team. `Bot` is the owner's name for that bot, or the factory's default when the owner gave none (`factory.cjs init --names role=Name,...` fills both in). No two bots share a name.
 - `Pairs` is optional. Each line is `<role> checks <role>` or `<role> + <role>`.
 
 ## Result card (what the lead posts when a task ends)

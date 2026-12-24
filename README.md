@@ -1,11 +1,11 @@
 # Software Factory
 
-A configurable dev team for [Hattera](https://github.com/Msalways/hattera). You get one lead bot. For each project it scans the repository, asks how you work, and sets up the roles that project needs. You choose every bot's name.
+A configurable dev team for [Hattera](https://github.com/Msalways/hattera). You get one lead bot. For each project it scans the repository, asks how you work, and sets up the roles that project needs. You can name every bot yourself, or take the factory's default names.
 
 Hattera does the running: it routes models, creates workspaces, runs the checks and keeps the records. This repository holds content only: roles, playbooks, skills and one helper tool.
 
 ## How it works
-1. **Onboard a project.** The lead scans the repository and interviews you by example ("walk me through the last feature you shipped"). It writes the project's profile, playbooks and roles, asks what to call each bot, and proposes the team once for your approval.
+1. **Onboard a project.** The lead scans the repository and interviews you by example ("walk me through the last feature you shipped"). It writes the project's profile, playbooks and roles, asks whether you want your own bot names or the defaults, and proposes the team once for your approval.
 2. **Each request is classified** into a playbook, and the lead says which in one line. You can overrule it.
 3. **The playbook runs step by step.** Each step names a role, a checkpoint (ask, tell or skip), its output and what comes next, including the way back when a check or review fails.
 4. **One worker per task** by default, with a clean-context review. Fixes go back to the same worker.

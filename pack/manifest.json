@@ -18,7 +18,10 @@
   ],
   "setupMinutes": 10,
   "requirements": {"apps": [], "capabilities": ["shell", "git", "node"], "platforms": ["windows", "macos", "linux"]},
-  "defaults": {"teamName": "Software Factory", "leadName": "Factory Lead"},
+  "defaults": {
+    "teamName": "Software Factory",
+    "names": {"lead": "Atlas", "builder": "Forge", "reviewer": "Verity", "debugger": "Tracer", "tester": "Probe", "researcher": "Scout", "designer": "Muse", "docs": "Quill", "devops": "Rigger"}
+  },
   "lead": {
     "key": "lead",
     "role": "lead",

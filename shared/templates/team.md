@@ -2,9 +2,9 @@
 
 | Role | Bot | Works with |
 |---|---|---|
-| lead | <name the owner chose> | |
-| builder | <name the owner chose> | reviewer |
-| reviewer | <name the owner chose> | builder |
+| lead | <the owner's name, or the default> | |
+| builder | <the owner's name, or the default> | reviewer |
+| reviewer | <the owner's name, or the default> | builder |
 
 Pairs:
 - reviewer checks builder

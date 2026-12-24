@@ -9,7 +9,7 @@
 npm test
 node tools/build-hattera-package.cjs --lead-name "<name>" [--team-name "<name>"] [--projects-home <dir>] [--hattera <Hattera source dir>]
 ```
-- `--lead-name` is what the lead bot is called. Leave it out and the lead arrives as "Factory Lead"; you can rename it in Hattera at any time, because its instructions hold no name.
+- `--lead-name` is what the lead bot is called. Leave it out and the lead gets the factory's default name; you can rename it in Hattera at any time, because its instructions hold no name.
 - `--projects-home` is where each project's private files go. Default: `factory-projects` next to this clone. To use another folder later, set `FACTORY_PROJECTS_HOME` for the bots too.
 - `--hattera` validates the file with Hattera's own package parser.
 
@@ -25,7 +25,7 @@ In Hattera, import `dist/software-factory.openmaus.json` as a team. You get one 
 ## 3. Set up a project
 Tell the lead the project's path and what you want. It will:
 1. scan the repository and ask a few questions;
-2. ask what to call each bot (it never picks a name for you);
+2. ask once whether you want your own names for the bots or the factory's defaults;
 3. write the project home and show you the playbooks;
 4. propose the team once. You approve it.
 

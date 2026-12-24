@@ -19,13 +19,16 @@ Ask one topic at a time and show what you found as the default. Skip what the sc
 
 A small script gets two or three questions. A product with CI and a tracker gets them all. On a redo, ask only about what changed.
 
-## 3. Ask for the names
-Ask the owner what each bot should be called, the lead included. You may offer one suggestion per role, marked as a suggestion. Never pick a name silently: a role without the owner's answer stays open, and you ask again before step 5.
+## 3. Ask about names
+Ask once: "Do you want your own names for the bots, or the factory's defaults?" Show the defaults from `node <factory root>/tools/factory.cjs names`.
+- Use every name the owner gives. A bot they do not name gets its default.
+- If a name is already used by another bot (see `list_bots`), put the project's name in front of it and say so.
+- Do not ask again per bot, and do not invent names of your own.
 
 ## 4. Write the project home
-1. Run `node <factory root>/tools/factory.cjs init <project id> --repo <path> --playbooks a,b --roles a,b`.
+1. Run `node <factory root>/tools/factory.cjs init <project id> --repo <path> --playbooks a,b --roles a,b --names role=Name,role=Name`. Give `--names` only the owner's own names; the rest get defaults.
 2. Edit `profile.md`: playbooks, checks, deliver, limits, rules, team. Edit the copied playbooks to match the answers.
-3. Put the chosen names in `team.md`, one row per role.
+3. Check `team.md`: one row per role, each with its name.
 4. Run `node <factory root>/tools/factory.cjs check <project id>` and fix every error.
 5. Show the owner each playbook as a short list, plus the profile. Change what they ask.
 
@@ -34,7 +37,7 @@ Safety defaults (ask before anything leaves the machine, never merge, never depl
 ## 5. Propose the team once
 1. Call `list_team_setup` for the exact bot, engine and model ids.
 2. For each new bot, run `node <factory root>/tools/factory.cjs soul <role> --project <project id>`.
-3. Send ONE `propose_team_setup` with a `reason` and all `operations`. A new bot is `action: create` with a `key` and `fields`: `name` (the owner's choice), `title`, `soul` (the command's output, unchanged) and `modelSelection` (exact ids from the list; only a default, since routing picks per run). Use `update` with `botId` for an existing bot.
+3. Send ONE `propose_team_setup` with a `reason` and all `operations`. A new bot is `action: create` with a `key` and `fields`: `name` (from `team.md`), `title`, `soul` (the command's output, unchanged) and `modelSelection` (exact ids from the list; only a default, since routing picks per run). Use `update` with `botId` for an existing bot.
 4. If the result is pending, end your turn. Never repeat the proposal.
 
 ## 6. Finish

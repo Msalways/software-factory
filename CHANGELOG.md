@@ -4,7 +4,7 @@ Factory releases. The release number is `pack/manifest.json` `release`.
 
 ## 3.0.0 (2026-12-24)
 - Reworked as a configurable team (factory v2 plan, milestone M1). The package holds one bot, the lead. Every other bot is created per project by the lead after an interview.
-- **Names are the owner's.** No file fixes a bot name. Choose the lead's name with `--lead-name` when building the package (or rename it in Hattera); the lead asks what to call each new bot, and a project is not valid until every bot in its `team.md` has a name.
+- **Names are the owner's.** No instruction file fixes a bot name. Choose the lead's name with `--lead-name` when building the package (or rename it in Hattera). At project setup the lead asks once whether you want your own names or the factory's defaults (`pack/manifest.json`, `factory.cjs names`); `factory.cjs init --names role=Name,...` records them in `team.md`.
 - Playbooks per kind of work replace the fixed gates: feature, small change, bug fix, upgrade and hotfix in `shared/playbooks/`. Each step names its role, gate, output and next step, including the way back.
 - Eight starter roles in `shared/roles/` and eleven core skills in `skills/`.
 - Per-project files (profile, team map, playbooks, roles) live in a private projects home outside this repository.

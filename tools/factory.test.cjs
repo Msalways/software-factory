@@ -32,7 +32,9 @@ test('the shared library is valid', () => {
 
 test('no bot content fixes a bot name, a model or a tracker', () => {
   // The names the old pack hardcoded, as whole words ("Severity" is fine).
-  assert.deepEqual(hits(/\b(Atlas|Muse|Forge|Verity)\b/), []);
+  const names = Object.values(factory.DEFAULT_NAMES);
+  assert.equal(new Set(names).size, names.length, 'default names are distinct');
+  assert.deepEqual(hits(new RegExp(`\\b(${names.join('|')})\\b`)).filter(h => !h.startsWith('pack/manifest.json')), [], 'a default name appears outside the manifest');
   assert.deepEqual(hits(/\b(claude|gpt|codex|opus|sonnet|haiku|gemini|anthropic|openai|opencode)\b/i), []);
   assert.deepEqual(hits(/\b(linear|jira|github|gitlab)\b/i).filter(h => !h.startsWith('pack/manifest.json')), []);
   assert.deepEqual(hits(/[\u2013\u2014]/), []);
@@ -46,8 +48,9 @@ test('the lead is named by whoever builds the package, and its instructions hold
   assert.ok(!named.package.agents[0].soul.includes('Nila'), 'the name is not written into the instructions');
   const plain = build({root});
   const manifest = JSON.parse(read(path.join(REPO, 'pack/manifest.json')));
-  assert.equal(plain.package.agents[0].name, manifest.defaults.leadName);
-  assert.match(plain.package.agents[0].soul, /Names belong to the owner/);
+  assert.equal(plain.package.agents[0].name, manifest.defaults.names.lead);
+  assert.ok(!plain.package.agents[0].soul.includes(manifest.defaults.names.lead), 'the default name is not written into the instructions either');
+  assert.match(plain.package.agents[0].soul, /your own names for the bots, or the factory's defaults/);
   assert.throws(() => build({root, leadName: '   '}), /empty/);
 });
 
@@ -73,20 +76,22 @@ test('every file and tool the lead is told to read exists', () => {
   assert.ok(Buffer.byteLength(lead) < 4096, 'the lead prompt stays under 4 KB');
 });
 
-test('a project is not ready until the owner has named every bot', () => {
+test('a project uses the owner\'s names and falls back to the defaults', () => {
   const env = tmpHome();
-  const made = factory.init('demo', {repo: '/srv/demo', roles: 'builder,reviewer'}, env);
+  const made = factory.init('demo', {repo: '/srv/demo', roles: 'builder,reviewer', names: 'builder=Kavi Two'}, env);
   assert.deepEqual(made.team, ['lead', 'builder', 'reviewer']);
+  assert.deepEqual(made.names, {lead: factory.DEFAULT_NAMES.lead, builder: 'Kavi Two', reviewer: factory.DEFAULT_NAMES.reviewer});
+  assert.throws(() => factory.init('other', {repo: '/x', names: 'tester=Zed'}, env), /not in this team/);
   const profile = path.join(made.home, 'profile.md'), team = path.join(made.home, 'team.md');
   assert.ok(factory.checkProject('demo', env).errors.some(e => /still has a placeholder/.test(e)));
   fs.writeFileSync(profile, read(profile).split('\n').filter(l => !/<[^<>]{2,}>/.test(l) || /^Repo:/.test(l)).join('\n').replace(/^Repo:.*$/m, 'Repo: /srv/demo   Default branch: main   Confidential: no').replace('## Checks\n', '## Checks\n- tests: make test\n'));
-  const unnamed = factory.checkProject('demo', env).errors;
-  assert.equal(unnamed.length, 3, unnamed.join('\n'));
-  for (const e of unnamed) assert.match(e, /has no name yet\. Ask the owner/);
-  fs.writeFileSync(team, read(team).replace(factory.NAME_PLACEHOLDER, 'Nila').replace(factory.NAME_PLACEHOLDER, 'Kavi').replace(factory.NAME_PLACEHOLDER, 'kavi'));
-  assert.ok(factory.checkProject('demo', env).errors.some(e => /used for two bots/.test(e)));
-  fs.writeFileSync(team, read(team).replace('| kavi |', '| Mira |'));
   assert.deepEqual(factory.checkProject('demo', env).errors, []);
+  assert.match(read(team), /\| builder \| Kavi Two \|/);
+  const saved = read(team);
+  fs.writeFileSync(team, saved.replace('Kavi Two', factory.DEFAULT_NAMES.lead.toLowerCase()));
+  assert.ok(factory.checkProject('demo', env).errors.some(e => /used for two bots/.test(e)));
+  fs.writeFileSync(team, saved.replace('Kavi Two', '<name>'));
+  assert.ok(factory.checkProject('demo', env).errors.some(e => /has no name yet/.test(e)));
   assert.throws(() => factory.init('demo', {repo: '/srv/demo'}, env), /already has a profile/);
 });
 
@@ -98,7 +103,6 @@ test('a project check catches a missing role, an on rule without its playbook, a
   const profile = path.join(made.home, 'profile.md');
   fs.writeFileSync(profile, read(profile).split('\n').filter(l => !/<[^<>]{2,}>/.test(l)).join('\n')
     .replace('## Checks\n', '## Checks\n- tests: npm test\n- lint: npm run lint\n').replace('| on: no', '| on: yes'));
-  fs.writeFileSync(path.join(made.home, 'team.md'), read(path.join(made.home, 'team.md')).replaceAll(factory.NAME_PLACEHOLDER, 'x').replace('| x |', '| Nila |'));
   const errors = factory.checkProject('shop', env).errors.join('\n');
   assert.match(errors, /step "review" needs role "reviewer", which is not in the profile's Team/);
   assert.match(errors, /rule "weekly-deps" is on, but playbook "upgrade"/);
