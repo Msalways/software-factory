@@ -548,6 +548,9 @@ test('QA is used: a bug fix starts with QA\'s failing test, and a team without Q
   assert.deepEqual(steps('feature').slice(-3), ['review:reviewer', 'verify:tester|skip', 'deliver:lead']);
   assert.ok(!steps('small-change').some(s => s.includes('tester')), 'a small change is the builder alone, as the plan says');
   assert.equal(factory.DEFAULT_NAMES.tester, 'QA');
+  // A step left out because the team has no QA is never silent: the result card names it.
+  assert.match(read(path.join(REPO, 'skills/factory-deliver/SKILL.md')), /Steps left out: none \| <step>: <why>[\s\S]*not verified, no QA in this team/);
+  assert.match(read(path.join(REPO, 'docs/formats.md')), /Steps left out: none \|/);
   // Without QA in the team the playbooks still pass; with QA they pass too.
   const env = tmpHome();
   readyProject(env, 'no-qa', 'builder,reviewer');

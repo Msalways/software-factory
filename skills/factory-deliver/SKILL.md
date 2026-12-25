@@ -30,9 +30,11 @@ Assumptions: none | 1. ... (each one easy to undo and inside the brief)
 Result: delivered | partial | blocked | failed
 What changed: ...
 Checks: <Hattera's check state, quoted>
+Steps left out: none | <step>: <why>
 Open questions: none | ...
 Pull request: <link or none>
 ```
+- Name every playbook step that did not run, with the reason. A step left out through `or: skip` is written as, for example, "verify: not verified, no QA in this team". Never leave it out of the card.
 - Collect the assumptions from every run in the task, not only the last.
 - `delivered` means the playbook's `Done` line is met. Otherwise use `partial` and say what is missing.
 - Quote the check state. Never write "all tests pass" from a worker's words.

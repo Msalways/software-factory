@@ -97,7 +97,7 @@ Steps:
 - A step starts with `N. <step name>` and continues on lines that start with `|`.
 - `<step name>` is one word, unique in the playbook.
 - A step has `role: <role>` or `run_checks: profile`. A `run_checks` step is run by Hattera with the profile's commands and needs no bot.
-- `or: <role>` or `or: skip`, on a step with a role: who takes the step when the project's team has no bot for that role. `or: builder` hands it to the builder; `or: skip` leaves the step out and the lead goes to its `next`. The lead uses the step's own role whenever the team has it. Used for the QA steps (`role: tester`), so a team without QA still has a valid playbook.
+- `or: <role>` or `or: skip`, on a step with a role: who takes the step when the project's team has no bot for that role. `or: builder` hands it to the builder; `or: skip` leaves the step out and the lead goes to its `next`. A step left out is never silent: the result card's `Steps left out` line names it and why, so the owner sees which check did not happen. The lead uses the step's own role whenever the team has it. Used for the QA steps (`role: tester`), so a team without QA still has a valid playbook.
 - `gate` is `ask` (stop for the owner), `tell` (post and carry on) or `skip`. Default `skip`. A gate may add when it turns into an ask: `gate: tell; ask when the area is auth or money`.
 - `output` lists what the step hands to the next one. Required for every step with a role.
 - `next` is required. It is a list separated by `;`. Each item is `<step name>`, `end` or `stop`, with an optional `when <condition>`. The first item is the normal path; the rest are the ways back or out. Every named step exists.
@@ -186,6 +186,7 @@ Result: delivered | partial | blocked | failed
 Assumptions: none | 1. ... (each one easy to undo and inside the brief)
 What changed: ...
 Checks: <Hattera's check state, quoted>
+Steps left out: none | <step>: <why>, for example "verify: not verified, no QA in this team"
 Open questions: none | ...
 Pull request: <link or none>
 ```
