@@ -1,9 +1,9 @@
 {
   "id": "software-factory",
-  "release": "3.0.2",
+  "release": "3.1.0",
   "name": "Software Factory",
   "tagline": "A dev team you configure: a lead that learns your pipeline, the roles your project needs, and playbooks per kind of work.",
-  "summary": "One lead bot that sets up a dev team for each project. It scans the repository, asks how you work, and proposes the roles the project needs. You name the bots yourself or take the factory's defaults. Work follows a playbook per kind (feature, small change, bug fix and more), each step with a role, a checkpoint and a named output. Hattera routes the models, runs the checks and keeps the records; this pack ships the roles, playbooks, skills and one helper tool.",
+  "summary": "One lead bot per project, which sets up the project's dev team around itself. It scans the repository, asks how you work, and proposes the roles the project needs. You name the bots yourself or take the factory's defaults. Work follows a playbook per kind (feature, small change, bug fix and more), each step with a role, a checkpoint and a named output. Hattera routes the models, runs the checks and keeps the records; this pack ships the roles, playbooks, skills and one helper tool.",
   "notes": "3.0.0: reworked as a configurable team. One lead in the package; the other bots are created per project with names you choose. Playbooks per work type replace the fixed gates.",
   "category": "Engineering",
   "author": {
@@ -57,7 +57,7 @@
     "key": "lead",
     "role": "lead",
     "title": "Software Factory Lead",
-    "description": "Sets up a team per project from an interview, classifies each request into a playbook, delegates each step and reports results.",
+    "description": "Leads one project: sets up its team from an interview, classifies each request into a playbook, delegates each step and reports results.",
     "appearance": {
       "color": "blue"
     },

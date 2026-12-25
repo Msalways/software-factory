@@ -1,6 +1,6 @@
 # Software Factory
 
-A configurable dev team for [Hattera](https://github.com/Msalways/hattera). You get one lead bot. For each project it scans the repository, asks how you work, and sets up the roles that project needs. You can name every bot yourself, or take the factory's default names.
+A configurable dev team for [Hattera](https://github.com/Msalways/hattera). You get one lead bot per project, inside the project's own team. It scans the repository, asks how you work, and sets up the roles the project needs. You can name every bot yourself, or take the factory's default names.
 
 Hattera does the running: it routes models, creates workspaces, runs the checks and keeps the records. This repository holds content only: roles, playbooks, skills and one helper tool.
 
@@ -29,9 +29,9 @@ A project's own files (profile, team map, its copies of playbooks and roles) liv
 See [INTEGRATE.md](INTEGRATE.md). In short:
 ```sh
 npm test
-node tools/build-hattera-package.cjs --lead-name "<the name you want>"
+node tools/build-hattera-package.cjs --team-name "<Project team>" --lead-name "<the name you want>"
 ```
-Then import `dist/software-factory.openmaus.json` in Hattera and tell the lead which project to set up.
+Then import `dist/software-factory.openmaus.json` in Hattera and tell the lead which project to set up. Import one package per project, each with its own team name.
 
 ## Make it yours
 Tell the lead what to change ("skip design, we have no designer", "show me the fix plan before you build"). It edits the project's files and runs `factory.cjs check`. You can also edit them by hand; the formats are in `docs/formats.md`.

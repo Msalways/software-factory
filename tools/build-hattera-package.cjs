@@ -4,14 +4,17 @@
 // the owner chooses, so the package fixes no names. The instructions point at this checkout, so build
 // the package on the computer that will use it.
 // Usage:
-//   node tools/build-hattera-package.cjs [--lead-name <name>] [--team-name <name>] [--root <factory root>]
+//   node tools/build-hattera-package.cjs [--lead-name <name>] [--team-name <name> | --project <project id>] [--root <factory root>]
 //                                        [--projects-home <dir>] [--out <file>] [--hattera <Hattera source dir>]
 //   --lead-name      what the lead bot is called (default: the factory's name for it; rename it in Hattera at any time)
-//   --team-name      the team the lead is put in
+//   --team-name      the project's team: importing creates it with the lead as its Chief. One package per project
+//   --project        names the team after the project id, as factory.cjs init does; --team-name wins
 //   --projects-home  where each project's private files live (default: factory-projects next to the root)
 //   --hattera        validate with Hattera's own parser (shared/package-format.ts; needs Node 22.6+)
 const fs = require('node:fs');
 const path = require('node:path');
+
+const {teamNameFor} = require('./factory.cjs');
 
 const REPO = path.resolve(__dirname, '..');
 const manifest = JSON.parse(fs.readFileSync(path.join(REPO, 'pack', 'manifest.json'), 'utf8'));
@@ -42,7 +45,7 @@ function build(options = {}) {
   const root = path.resolve(options.root || REPO);
   const vars = {RELEASE: manifest.release, FACTORY_ROOT: slash(root), PROJECTS_HOME: slash(path.resolve(options.projectsHome || path.join(root, '..', 'factory-projects')))};
   const leadName = cleanName(options.leadName ?? manifest.defaults.names.lead, 'the lead name');
-  const teamName = cleanName(options.teamName ?? manifest.defaults.teamName, 'the team name');
+  const teamName = cleanName(options.teamName ?? (options.project ? teamNameFor(options.project) : manifest.defaults.teamName), 'the team name');
   const skills = skillEntries();
   const have = new Set(skills.map(s => s.name));
   for (const s of manifest.lead.skills) if (!have.has(s)) throw Error(`the lead's skill "${s}" is missing from skills/`);
@@ -78,11 +81,11 @@ if (require.main === module) (async () => {
   const args = process.argv.slice(2), val = f => { const i = args.indexOf(f); return i >= 0 ? args[i + 1] : undefined; };
   try {
     const out = path.resolve(val('--out') || path.join(REPO, 'dist', 'software-factory.openmaus.json'));
-    const doc = build({root: val('--root'), projectsHome: val('--projects-home'), leadName: val('--lead-name'), teamName: val('--team-name')});
+    const doc = build({root: val('--root'), projectsHome: val('--projects-home'), leadName: val('--lead-name'), teamName: val('--team-name'), project: val('--project')});
     fs.mkdirSync(path.dirname(out), {recursive: true});
     fs.writeFileSync(out, JSON.stringify(doc, null, 2) + '\n');
     const lead = doc.package.agents[0];
-    console.log(`wrote ${out}\n  team: ${doc.package.team.name}\n  lead: ${lead.name}${val('--lead-name') ? '' : ' (the default name; pass --lead-name to choose your own, or rename it in Hattera)'}\n  skills: ${doc.package.skills.entries.map(s => s.name).join(', ')}`);
+    console.log(`wrote ${out}\n  team: ${doc.package.team.name} (importing creates the lead in this team, which is the project's team)\n  lead: ${lead.name}${val('--lead-name') ? '' : ' (the default name; pass --lead-name to choose your own, or rename it in Hattera)'}\n  skills: ${doc.package.skills.entries.map(s => s.name).join(', ')}`);
     const hattera = val('--hattera');
     if (hattera) {
       const v = await validate(doc, path.resolve(hattera));

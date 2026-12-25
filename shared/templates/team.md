@@ -1,5 +1,5 @@
 # Team: <project id>
-Hattera team: <the project's own team in Hattera>
+Hattera team: <the Hattera team the project's lead is in>
 
 | Role | Bot | Works with | Bot id |
 |---|---|---|---|

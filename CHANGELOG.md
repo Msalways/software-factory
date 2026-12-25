@@ -2,6 +2,14 @@
 
 Factory releases. The release number is `pack/manifest.json` `release`.
 
+## 3.1.0 (2026-12-25)
+- **One lead per project, inside the project's own Hattera team as its Chief** (plan section 2). This replaces the 3.0.1 approach of one shared lead that manages project teams from a team of its own, which the owner rejected.
+- **Import one package per project.** Build it with `--team-name "<Project team>"` (or the new `--project <project id>`, which names the team after the id); importing creates that team with the lead in it. A second project is a second import with its own team name.
+- **`factory.cjs setup` only adds workers.** The project's lead is the one Chief in the team named on the `Hattera team:` line; no lead there, or two, is refused. `setup` no longer creates teams, and no longer moves bots out of a lead's team by itself: a recorded worker outside the team is moved only with `--move-in`, after the owner's yes. New workers get the default model of the project lead's engine.
+- **The lead's id is recorded in `team.md`**, in the lead row's `Bot id`. A different Chief later is reported, and two projects cannot share a lead.
+- The provisional `ready` command reads the project's own lead.
+- Changed: the lead's instructions and the skill `factory-onboard-project`. Update an installed lead as INTEGRATE.md, Updating, says.
+
 ## 3.0.2 (2026-12-25)
 - The provisional `ready` command is no longer named in the lead's instructions or in any skill. An installed lead reads its skills from this folder each time, so leaving the gate's steps in `factory-write-brief` would have put a rejected gate into use. The command stays in the tool, unused, until it is cut down to read Hattera's readiness answer.
 - **Default bot names say the role** (owner's request): each role's own title (Builder, Reviewer, Debugger, QA, Researcher, Designer and so on), and Lead for the lead. The owner can still give their own names at setup. A default another bot already has gets the project's name in front.
