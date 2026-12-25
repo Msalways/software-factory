@@ -10,7 +10,7 @@ Do not dispatch implementation with unresolved requirements or architectural ass
 
 ## Slice the feature
 Keep IDs scoped by project, feature and slice. Describe each slice as a testable outcome, preferably a small vertical path through relevant layers. A technical prerequisite can be its own slice when it enables dependent outcomes; document its consumers.
-Each slice includes: parent goal, requirement/acceptance IDs, boundaries, dependencies, interface/data contracts, relevant source and baseline revision, owner, requirements profile (complexity, needs, budget class; never a model name), done-contract, routing receipt, session identity and integration target. Use shared/templates/slice-spec.md.
+Each slice includes: parent goal, requirement/acceptance IDs, boundaries, dependencies, interface/data contracts, relevant source and baseline revision, owner, requirements profile (complexity, needs, budget class; never a model name), done-contract, delegated run id, session identity and integration target. Use shared/templates/slice-spec.md.
 Size cap: a slice must fit one session's context and one quota window. A slice that is too big for that, or one that hit a room inactivity timeout, is split, not retried.
 Do not slice merely by arbitrary file count or create tiny sessions whose handoff costs exceed their benefit. Group cohesive work; split genuinely independent outcomes. Plan the integration slice and combined feature acceptance before dispatch.
 Use dependency edges and shared-file/interface ownership to identify safe parallel work. Cross-feature conflicts in schemas, shared modules and contracts must be sequenced or resolved explicitly. Cap active slices at actual execution and review capacity; no fixed universal concurrency count.

@@ -4,13 +4,26 @@
 <One concrete outcome and the behavior that changes.>
 
 ## Project and revision
-<Exact authorized repository/worktree path, baseline SHA, branch, and worker thread.>
+<Exact authorized repository path, slice checkout path, baseline SHA, branch, and worker thread.>
+
+## Slice checkout
+<The project's git method from its project record, and the exact commands that create this
+slice's checkout (a worktree or a clone, per that method). Paste the output of:
+node <factory>/tools/factory-git.cjs checkout <repo> <slice checkout path> <branch> <baseline SHA>
+It reads, for example:
+Git command: pgit
+Checkout: clone
+Commands:
+cd <slices folder> && pgit clone <repo>/.pgit <slice name>
+cd <slices folder>/<slice name> && pgit checkout -b <branch> <baseline SHA>
+For a plain git project it is "Git command: git", "Checkout: worktree" and one
+"cd <repo> && git worktree add -b <branch> <slice checkout path> <baseline SHA>" line.
+Run every git step with this command, from the folder named; never pass -C, --git-dir or --work-tree.>
 
 ## Mentor and worker route
-<Mentor thread/bot identity; exact task profile/profileHash and schema-2 snapshot path/hash/freshness evidence; routing receipt and sourceRefs.
-Separate authorization, provider tier evidence, hard capabilities and dispatch/cost permission; qualified worker first for every work kind, never a fixed tier by role.
-Record requested engine/model/effort separately from provider-acknowledged actual identity/effort and its source; unavailable means unconfirmed.
-List held questions and any exact premium need/user permission binding. Two failures justify asking only; timeout grants nothing. No fixed model identities or inferred approval.>
+<Mentor thread/bot identity; the slice profile (complexity, needs, budget class) given to `route_preview`; the bot or role, tier or selection passed to `delegate`, and the reason when it is not the top candidate (always for premium).
+Hattera records the route, the requested model and the model that actually ran on the run; cite the run id, never a bot default.
+List held questions. Two failures justify asking for guidance only; timeout grants nothing. No fixed model identities.>
 
 ## Expected change surface
 <Exact files/directories expected to change and why each is needed.>
@@ -20,7 +33,7 @@ List held questions and any exact premium need/user permission binding. Two fail
 inputs/outputs, callers and invariants. Enough detail to implement without room history.>
 
 ## Files not to touch
-<Explicit exclusions: other active worktrees, project memory, owner configuration,
+<Explicit exclusions: other active slice checkouts, project memory, owner configuration,
 unrelated source and live data. Add project-specific excluded files.>
 
 ## Constraints
@@ -44,6 +57,6 @@ Never change permissions, owner configuration or model authorization to get unst
 
 ## Context and reporting
 The Lead writes this filled brief into the project before dispatch. The worker owns
-its thread/worktree and sends deltas on resume. Rooms carry status, decisions and
+its thread and slice checkout and sends deltas on resume. Rooms carry status, decisions and
 blockers only. Detailed work and mentor questions stay in the owning threads.
 Run the brief gate before dispatch: node <factory>/tools/factory-gates.cjs brief <file>.

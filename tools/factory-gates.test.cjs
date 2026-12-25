@@ -131,3 +131,64 @@ for (const [name, value] of [['object', {}], ['string', 'shots/x.png'], ['number
     assert.equal(cli.status, 1, cli.stdout + cli.stderr);
   });
 }
+
+// Git method: a pgit repo (.pgit folder) and a clone-kind slice checkout, through a fake pgit shim on PATH.
+const {installFakePgit, sh} = require('./test-support-pgit.cjs');
+const {checkoutCommands} = require('./factory-git.cjs');
+const shim = installFakePgit();
+function pgitRepo() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gates-pgit-')), d = path.join(root, 'repo');
+  sh('pgit', ['init', '-q', 'repo'], root);
+  const p = (...a) => sh('pgit', a, d);
+  fs.mkdirSync(path.join(d, 'src')); fs.writeFileSync(path.join(d, 'src/a.js'), 'a\n');
+  p('add', '.'); p('commit', '-qm', 'base');
+  return {root, d, base: p('rev-parse', 'HEAD'), p};
+}
+const sliceCommit = (dir, p) => { fs.writeFileSync(path.join(dir, 'src/a.js'), 'a2\n'); fs.writeFileSync(path.join(dir, 'src/b.js'), 'b\n'); p('add', '.'); p('commit', '-qm', 'slice'); return p('rev-parse', 'HEAD'); };
+const honest = (base, head, extra = {}) => ({baseline: base, revision: head, expectedSurface: ['src/'], changedFiles: ['src/a.js', 'src/b.js'], checks: [{command: 'node -e "process.exit(0)"', exitCode: 0}], ...extra});
+
+test('gates run pgit on a .pgit repo without a declared method, and never pass -C', () => {
+  const {d, base, p} = pgitRepo();
+  const head = sliceCommit(d, p);
+  const before = shim.calls().length;
+  const r = check(d, write(d, honest(base, head)), {run: true});
+  assert.equal(r.pass, true, r.findings.join('\n'));
+  assert.deepEqual(r.git, {command: 'pgit', checkout: 'clone'});
+  const calls = shim.calls().slice(before);
+  assert.ok(calls.some(c => c.includes(' diff --name-only')), 'diff ran through pgit');
+  assert.ok(calls.every(c => c.startsWith(fs.realpathSync(d) + ' ')), 'every call ran with cwd set to the checkout');
+  // Dirt and phantom claims are still caught through pgit.
+  fs.writeFileSync(path.join(d, 'src/a.js'), 'dirty\n');
+  const dirty = check(d, write(d, honest(base, head, {changedFiles: ['src/a.js', 'src/b.js', 'src/c.js']})), {run: true});
+  assert.equal(dirty.gates.artifacts_exist, 'fail');
+  assert.match(dirty.findings.join('\n'), /not clean: src\/a\.js/);
+  assert.match(dirty.findings.join('\n'), /claimed but not changed: src\/c\.js/);
+});
+
+test('gates pass on a clone-kind slice checkout made with the brief commands', () => {
+  const {root, d, base} = pgitRepo();
+  const slices = path.join(root, 'slices'); fs.mkdirSync(slices);
+  const slice = path.join(slices, 's1');
+  for (const s of checkoutCommands({command: 'pgit'}, {repo: d, slicePath: slice, branch: 'worker/s1', base})) sh(s.command, s.args, s.cwd);
+  const head = sliceCommit(slice, (...a) => sh('pgit', a, slice));
+  const ev = write(slice, honest(base, head, {git: {command: 'pgit', checkout: 'clone'}}));
+  const r = check(slice, ev, {run: true});
+  assert.equal(r.pass, true, r.findings.join('\n'));
+  const cli = spawnSync(process.execPath, [path.join(__dirname, 'factory-gates.cjs'), 'check', slice, ev, '--run', '--git', 'pgit', '--json'], {encoding: 'utf8'});
+  assert.equal(cli.status, 0, cli.stdout + cli.stderr);
+  assert.deepEqual(JSON.parse(cli.stdout).git, {command: 'pgit', checkout: 'clone'});
+});
+
+test('a git method that contradicts the folder fails artifacts_exist instead of running the wrong git', () => {
+  const {d, base, p} = pgitRepo();
+  const head = sliceCommit(d, p);
+  for (const [opts, extra] of [[{git: 'git'}, {}], [{}, {git: {command: 'git'}}], [{}, {git: 'pgit'}]]) {
+    const r = check(d, write(d, honest(base, head, extra)), {run: true, ...opts});
+    assert.equal(r.gates.artifacts_exist, 'fail');
+    assert.match(r.findings.join('\n'), /git method: /);
+    assert.equal(r.pass, false);
+  }
+  const plain = repo();
+  const r = check(plain.d, write(plain.d, honest(plain.base, plain.head)), {run: true, git: 'pgit'});
+  assert.match(r.findings.join('\n'), /is a git repo \(\.git folder\) but the git method says pgit/);
+});

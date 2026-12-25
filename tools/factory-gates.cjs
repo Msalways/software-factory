@@ -1,6 +1,9 @@
 #!/usr/bin/env node
 // Verify gate checker (gates-and-handoffs.md): checks concrete signals, never agent claims.
-// Usage: node tools/factory-gates.cjs check <worktree> <evidence.json> [--base <rev>] [--run] [--json]
+// Usage: node tools/factory-gates.cjs check <checkout> <evidence.json> [--base <rev>] [--run] [--ui] [--git git|pgit] [--json]
+//   <checkout> is the slice checkout: a worktree or a clone, per the project's git method (factory-git.cjs).
+//   The git command is the declared one (--git, or evidence.git) or what the folder shows (.pgit means pgit).
+//   Git always runs with cwd set to the checkout, never with -C, --git-dir or --work-tree.
 //   artifacts_exist     commit exists, tree clean, evidence present, screenshots present
 //   diff_matches_claims actual changed files == evidence.changedFiles; outside expected surface explained
 //   tests_pass          with --run, re-executes evidence.checks[].command and compares exit codes;
@@ -10,11 +13,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {spawnSync} = require('node:child_process');
 const {checkBriefFile} = require('./factory-brief.cjs');
-
-function git(cwd, args) {
-  const r = spawnSync('git', args, {cwd, encoding: 'utf8'});
-  return {ok: r.status === 0, out: (r.stdout || '').trim(), err: (r.stderr || '').trim()};
-}
+const {resolveMethod, findRepo, runner} = require('./factory-git.cjs');
 const norm = p => p.replace(/\\/g, '/').replace(/^\.\//, '');
 
 function matchesSurface(file, surface) {
@@ -101,7 +100,14 @@ function check(worktree, evidencePath, opts = {}) {
     try { ev = JSON.parse(fs.readFileSync(evidencePath, 'utf8').replace(/^\uFEFF/, '')); }
     catch (e) { fail('artifacts_exist', `evidence.json is not valid JSON: ${e.message}`); }
   }
-  if (!git(worktree, ['rev-parse', '--is-inside-work-tree']).ok) fail('artifacts_exist', 'not a git worktree');
+  // The git method: declared (option, then evidence.git) and checked against the folder, else detected.
+  let method;
+  try { method = resolveMethod(worktree, opts.git ? {command: opts.git} : ev?.git); }
+  catch (e) { fail('artifacts_exist', `git method: ${e.message}`); method = {command: findRepo(worktree)?.command || 'git'}; }
+  res.git = method;
+  const git = runner(method.command);
+  const inside = git(worktree, ['rev-parse', '--is-inside-work-tree']);
+  if (!inside.ok) fail('artifacts_exist', `not a ${method.command} checkout: ${inside.err.split('\n')[0]}`);
   const head = git(worktree, ['rev-parse', 'HEAD']).out;
   if (ev) {
     for (const k of ['revision', 'changedFiles', 'checks']) if (ev[k] === undefined) fail('artifacts_exist', `evidence missing field "${k}"`);
@@ -201,12 +207,12 @@ if (require.main === module) {
   }
   const flag = n => { const i = a.indexOf(n); if (i < 0) return undefined; const v = a[i + 1]; a.splice(i, 2); return v; };
   const has = n => { const i = a.indexOf(n); if (i < 0) return false; a.splice(i, 1); return true; };
-  const base = flag('--base'), run = has('--run'), json = has('--json'), ui = has('--ui');
+  const base = flag('--base'), gitCommand = flag('--git'), run = has('--run'), json = has('--json'), ui = has('--ui');
   if (a[0] !== 'check' || a.length < 3) {
-    console.error('usage: factory-gates.cjs check <worktree> <evidence.json> [--base <rev>] [--run] [--ui] [--json]');
+    console.error('usage: factory-gates.cjs check <checkout> <evidence.json> [--base <rev>] [--run] [--ui] [--git git|pgit] [--json]');
     process.exit(2);
   }
-  const r = check(path.resolve(a[1]), path.resolve(a[2]), {base, run, requireScreenshots: ui});
+  const r = check(path.resolve(a[1]), path.resolve(a[2]), {base, run, requireScreenshots: ui, git: gitCommand});
   if (json) console.log(JSON.stringify(r, null, 2));
   else {
     if(r.uiEvidence) console.log('UI EVIDENCE: '+r.uiEvidence.status);

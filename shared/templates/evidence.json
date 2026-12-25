@@ -5,6 +5,10 @@
   "slice": "<slice-id>",
   "specVersion": "<spec version>",
   "branch": "<slice branch>",
+  "git": {
+    "command": "<git or pgit, as in the slice brief>",
+    "checkout": "<worktree or clone, as in the slice brief>"
+  },
   "baseline": "<base revision the slice started from>",
   "revision": "<commit sha>",
   "treeClean": true,
@@ -14,7 +18,7 @@
     "effortRequested": "<level>",
     "effortApplied": "<level or unknown>",
     "session": "<thread/session id>",
-    "receipt": "<pointer to routing receipt>"
+    "run": "<Hattera run id of the delegated run>"
   },
   "expectedSurface": [
     "<path, dir/ or glob from the done-contract>"
