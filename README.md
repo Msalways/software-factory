@@ -1,5 +1,7 @@
 # Software Factory
 
+> **Note.** The design this project is moving to is in [docs/architecture](docs/architecture/README.md). The pack described below predates it and is due to be rewritten.
+
 A configurable dev team for [Hattera](https://github.com/Msalways/hattera). You get one lead bot per project, inside the project's own team. It scans the repository, asks how you work, and sets up the roles the project needs. You can name every bot yourself, or take the factory's default names.
 
 Hattera does the running: it routes models, creates workspaces, runs the checks and keeps the records. This repository holds content only: roles, playbooks, skills and one helper tool.
