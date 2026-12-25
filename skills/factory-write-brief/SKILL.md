@@ -4,20 +4,6 @@ description: Write the delegate brief for one task so a mid-tier model can finis
 ---
 # Write a brief
 
-## The ready gate
-No work starts on a project until the owner has seen, and said yes to, the models and prices that you and every role would run on, taken from Hattera's own answers. The yes holds for that exact state only.
-
-**Before every delegate** (cheap): run `node <factory root>/tools/factory.cjs ready <project id> --status`. Then make your `route_preview` for this task as usual, and compare its first candidate with the accepted line for that role (the high-risk line when the task is high risk). The same model at the same or a lower price: go on. Nothing accepted yet, another model, or a higher price: delegate nothing and run the whole gate.
-
-**The whole gate** (at onboarding, and when the check above says so):
-1. Call `list_team_setup` and save its whole result, unchanged, to a file.
-2. For each role in the project's team, call `route_preview` twice with that role's `bot_id` from `team.md` (and the Hattera role it serves, when Hattera asks for one): once plain, once with risk high. Save each result, unchanged and at once, in one folder as `<role>.txt` and `<role>.high.txt`. Save a refusal too, word for word.
-3. Run `node <factory root>/tools/factory.cjs ready <project id> --catalog <file> --routes <folder>`.
-   - READY (exit 0): go on.
-   - BLOCKED: tell the owner what it lists. Delegate nothing.
-   - THE OWNER SAYS YES OR NO: show the owner the whole report, every model and price in it, yours included, and wait. Delegate nothing. Only on their yes to that report, run the command again with `--accept <the code the report gave>`. On anything else, they change Hattera's settings and you start at step 1.
-Never pick a model yourself to get past this, never accept on the owner's behalf, and never start work "meanwhile".
-
 For the lead. The worker sees the brief, not this conversation. If it is not in the brief, the worker does not know it.
 
 ## The brief fields of `delegate`

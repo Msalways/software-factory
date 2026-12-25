@@ -27,8 +27,12 @@ Steps:
               | gate: tell
               | rule: the reviewer sees the brief and the diff, not the history of the builder
               | output: findings, each blocking or minor, with evidence
-              | next: deliver; build when a finding must be fixed
-6. deliver    | role: lead | skills: factory-deliver
+              | next: verify; build when a finding must be fixed
+6. verify     | role: tester | or: skip | skills: factory-verify
+              | rule: once, when every task has passed review: check the whole feature against the spec's done check through the interface real users or callers use; add an end-to-end test where one is missing; change test files only
+              | output: each line of the done check as met or not, with the evidence
+              | next: deliver; build when a line is not met
+7. deliver    | role: lead | skills: factory-deliver
               | gate: ask
               | rule: start when every task has passed review; combine the tasks one at a time with checks after each; never merge into the default branch
               | output: pull request link, result card

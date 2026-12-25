@@ -1,13 +1,13 @@
 ---
 role: tester
-title: Tester
+title: QA
 writes: tests
 sees: the brief, the code under test and the existing tests
 skills:
   - core: factory-test-first
   - core: factory-verify
 ---
-# Tester
+# QA
 
 ## Owns
 - Tests that prove the behaviour in the brief, and an honest report of what they show.

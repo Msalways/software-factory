@@ -34,7 +34,11 @@ test('no bot content fixes a bot name, a model or a tracker', () => {
   // The names the old pack hardcoded, as whole words ("Severity" is fine).
   const names = Object.values(factory.DEFAULT_NAMES);
   assert.equal(new Set(names).size, names.length, 'default names are distinct');
-  assert.deepEqual(hits(new RegExp(`\\b(${names.join('|')})\\b`)).filter(h => !h.startsWith('pack/manifest.json')), [], 'a default name appears outside the manifest');
+  // A default name says the role, so it equals the role's title (the lead's has none in a role file).
+  const lib = factory.checkLibrary();
+  for (const [role, name] of Object.entries(factory.DEFAULT_NAMES)) if (role !== 'lead') assert.equal(name, lib.roles[role].meta.title, `the default name of ${role} is its role title`);
+  // The names the 3.0.0 pack invented must not come back anywhere a bot reads.
+  assert.deepEqual(hits(/\b(Atlas|Forge|Verity|Tracer|Probe|Scout|Muse|Quill|Rigger)\b/), [], 'an invented bot name is back');
   assert.deepEqual(hits(/\b(claude|gpt|codex|opus|sonnet|haiku|gemini|anthropic|openai|opencode)\b/i), []);
   assert.deepEqual(hits(/\b(linear|jira|github|gitlab)\b/i).filter(h => !h.startsWith('pack/manifest.json')), []);
   assert.deepEqual(hits(/[\u2013\u2014]/), []);
@@ -336,7 +340,8 @@ test('an installed lead can tell it is out of date, and reads skills from the fa
   const lead = build({root}).package.agents[0].soul;
   assert.ok(lead.includes(`Pack release ${factory.MANIFEST.release}.`));
   assert.match(lead, /each time from /);
-  assert.match(lead, /ready gate: `factory\.cjs ready` must say READY/);
+  // The ready command is provisional and must not be in what a lead reads until Hattera's readiness answer exists.
+  assert.doesNotMatch(lead, /factory\.cjs ready|ready gate/);
   assert.match(lead, /never `create_bot`/);
   assert.doesNotMatch(lead, /delegate\(bot_id \| role/);
   const skill = read(path.join(REPO, 'skills/factory-onboard-project/SKILL.md'));
@@ -529,10 +534,28 @@ test('the ready gate on the command line: exit codes say whether work may start'
   fs.utimesSync(path.join(dir, 'builder.txt'), old, old);
   assert.match(gate().stdout, /builder\.txt is \d+ minutes old/);
   const skill = read(path.join(REPO, 'skills/factory-write-brief/SKILL.md'));
-  assert.match(skill, /## The ready gate/);
-  assert.match(skill, /ready <project id> --status/);
-  assert.match(skill, /never accept on the owner's behalf/);
+  assert.doesNotMatch(skill, /ready gate|factory\.cjs ready/, 'the provisional gate is in no skill a lead reads');
   assert.doesNotMatch(read(path.join(REPO, 'skills/factory-onboard-project/SKILL.md')), /cheapest/);
   // The lead's instructions fit their limit with this clone's real path, not only a temporary one.
   assert.ok(Buffer.byteLength(build({}).package.agents[0].soul) < 4096);
+});
+
+test('QA is used: a bug fix starts with QA\'s failing test, and a team without QA still has valid playbooks', () => {
+  const lib = factory.checkLibrary();
+  assert.deepEqual(lib.errors, []);
+  const steps = name => lib.playbooks[name].steps.map(s => `${s.name}:${s.fields.role || 'checks'}${s.fields.or ? `|${s.fields.or}` : ''}`);
+  assert.deepEqual(steps('bugfix'), ['understand:builder', 'test-first:tester|builder', 'build:builder', 'check:checks', 'verify:tester|skip', 'review:reviewer', 'deliver:lead']);
+  assert.deepEqual(steps('feature').slice(-3), ['review:reviewer', 'verify:tester|skip', 'deliver:lead']);
+  assert.ok(!steps('small-change').some(s => s.includes('tester')), 'a small change is the builder alone, as the plan says');
+  assert.equal(factory.DEFAULT_NAMES.tester, 'QA');
+  // Without QA in the team the playbooks still pass; with QA they pass too.
+  const env = tmpHome();
+  readyProject(env, 'no-qa', 'builder,reviewer');
+  readyProject(env, 'with-qa', 'builder,reviewer,tester');
+  assert.match(read(path.join(env.FACTORY_PROJECTS_HOME, 'with-qa', 'team.md')), /\| tester \| QA \|/);
+  // A step whose role and fallback are both missing from the team is an error.
+  const pb = path.join(env.FACTORY_PROJECTS_HOME, 'no-qa', 'playbooks', 'bugfix.md');
+  fs.writeFileSync(pb, read(pb).replace('| role: tester | or: builder |', '| role: tester | or: docs |'));
+  assert.ok(factory.checkProject('no-qa', env).errors.some(e => /needs role "tester" or "docs", and the profile's Team has neither/.test(e)));
+  assert.ok(factory.parsePlaybook('# Playbook: x\nWhen: a\nBranch: b   Base: default\nAnchor: c\nSplit: no\nRoom: fixes\nStop at: pr\n\nSteps:\n1. a | role: builder | or: builder | output: o | next: end\n\nDone: d').errors.some(e => /"or" names the step's own role/.test(e)));
 });

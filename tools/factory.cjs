@@ -178,6 +178,8 @@ function parsePlaybook(text, file = 'playbook') {
       for (const e of extra) if (!/^ask when \S/.test(e)) err(`${at}: after the gate only "ask when <condition>" may follow`);
       step.gate = base; step.askWhen = extra.map(e => e.replace(/^ask when /, ''));
     }
+    if (f.or !== undefined && !(f.role && (f.or === 'skip' || ROLE_ID.test(f.or)))) err(`${at}: "or" needs a role on the step, and names another role or "skip"`);
+    if (f.or && f.or === f.role) err(`${at}: "or" names the step's own role`);
     if (f.role && !f.output) err(`${at}: output is missing`);
     step.skills = csv(f.skills);
     step.next = [];
@@ -304,7 +306,9 @@ function checkSet(dir, label, {roles, skills}) {
     errors.push(...p.errors);
     if (p.name && p.name !== f.replace(/\.md$/, '')) errors.push(`${label}playbooks/${f}: name "${p.name}" must equal the file name`);
     for (const step of p.steps) {
-      if (step.fields.role && ROLE_ID.test(step.fields.role) && !known.has(step.fields.role)) errors.push(`${label}playbooks/${f}: step "${step.name}" names role "${step.fields.role}", which has no role file`);
+      // A project copies only its own team's role files, so a step whose role has a fallback may name a role with no file here.
+      if (step.fields.role && ROLE_ID.test(step.fields.role) && !known.has(step.fields.role) && !step.fields.or) errors.push(`${label}playbooks/${f}: step "${step.name}" names role "${step.fields.role}", which has no role file`);
+      if (step.fields.or && step.fields.or !== 'skip' && ROLE_ID.test(step.fields.or) && !known.has(step.fields.or)) errors.push(`${label}playbooks/${f}: step "${step.name}" falls back to role "${step.fields.or}", which has no role file`);
       for (const s of step.skills || []) if (!skills.includes(s)) errors.push(`${label}playbooks/${f}: step "${step.name}" names skill "${s}", which does not exist in skills/`);
     }
     if (p.name) parsedPlaybooks[p.name] = p;
@@ -349,7 +353,9 @@ function checkProject(id, env = process.env) {
   for (const r of profile.team) if (r !== 'lead' && !set.roles[r]) errors.push(`profile.md lists role "${r}" but roles/${r}.md is missing`);
   for (const p of profile.playbooks) for (const step of set.playbooks[p]?.steps || []) {
     const r = step.fields.role;
-    if (r && !profile.team.includes(r)) errors.push(`playbooks/${p}.md: step "${step.name}" needs role "${r}", which is not in the profile's Team`);
+    const or = step.fields.or;
+    // A step may say who takes it when the team has no bot for its role: another role, or nobody ("skip").
+    if (r && !profile.team.includes(r) && !(or === 'skip' || (or && profile.team.includes(or)))) errors.push(or ? `playbooks/${p}.md: step "${step.name}" needs role "${r}" or "${or}", and the profile's Team has neither` : `playbooks/${p}.md: step "${step.name}" needs role "${r}", which is not in the profile's Team`);
   }
   for (const r of profile.team) {
     const row = team.rows.find(x => x.role === r);

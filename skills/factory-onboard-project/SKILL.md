@@ -18,7 +18,7 @@ Ask one topic at a time and show what you found as the default. Skip what the sc
 - What happens when production breaks? Any other frequent work?
 - Where do tasks live, and who creates them?
 - What must a bot never do without asking?
-- Which roles does this project need? Lead plus builder can be enough.
+- Which roles does this project need? Lead plus builder can be enough. Name every role the library has (`factory.cjs names`), each with one line on what it adds and what it costs, QA included: with QA, a bug fix starts with a failing test written by someone other than the builder, and a feature is checked end to end before delivery. Never leave a role out of the choice; recommending a small team is fine.
 
 A small script gets two or three questions. A product with CI and a tracker gets them all. On a redo, ask only about what changed.
 
@@ -55,5 +55,4 @@ Every project has its own team in Hattera, named in its `team.md`. You stay in y
 ## 6. Finish
 1. When the bots exist, get their ids from `list_bots`. Create the project's standing Fixes room (for small work, one thread per item) with `create_room`: `name`, `member_bot_ids`, and the `bulletin` "One thread per item, nothing else here." Hattera keeps a room you create in your own team, and you can manage it only while it stays there: tell the owner, and name the room after the project.
 2. Tell the owner what only they can do in Hattera: bind each bot to its role, and confirm the check commands on the project page (list them exactly) and try each one.
-3. Run the whole ready gate (skill factory-write-brief, "The ready gate") and show the owner its report: the models and prices you and each role would run on, and everything that is missing. That report, not your own summary, says whether the project can take work.
-4. Say what is ready and what still waits. Do not claim a step that has not been applied.
+3. Say what is ready and what still waits. Do not claim a step that has not been applied.
